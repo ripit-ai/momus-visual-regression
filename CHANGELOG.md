@@ -24,6 +24,14 @@ lists a `Deprecated` section, even when it is empty.
   headers over HTTPS, or over HTTP only when the page is HTTP. The default,
   `[]`, keeps headers on the page's own origin as before. Not gated
   ([ADR-0050](docs/adr/0050-request-headers-hosts.md)).
+- **`--summary FILE`** on `run` and `report` writes a Markdown summary for a CI
+  job's summary page or a pull request comment: the verdict, the counts, and
+  a table of every comparison that fails the run, highest score first, with
+  links to each page on dev and prod. It is rendered from the same document as
+  `--json`, has no images, and stays under GitHub's 1 MiB limit: 50 rows at
+  most, with long text trimmed. Its layout isn't part of the 1.x contract;
+  scripts should read `--json`
+  ([ADR-0051](docs/adr/0051-markdown-summary.md)).
 - **Images that didn't load are reported.** A capture now records the rendered
   images that failed or were still loading when it was taken (`<img>`, CSS
   backgrounds, video posters), including an image the page swapped for a

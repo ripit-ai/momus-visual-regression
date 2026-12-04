@@ -59,8 +59,10 @@ jobs:
       - run: >
           docker run --rm -v "$PWD:/work" bjhale/momus:0.9.4 run
           --dev "https://pr-${{ github.event.number }}.preview.example.com"
-          --report-images thumbnails
+          --report-images thumbnails --summary momus-summary.md
           --commit "${{ github.sha }}" --branch "${{ github.head_ref }}" --pr "${{ github.event.number }}"
+      - if: always() && hashFiles('momus-summary.md') != ''
+        run: cat momus-summary.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -77,6 +79,12 @@ jobs:
   ([config.md](config.md#output)).
 - `--commit`, `--branch` and `--pr` are recorded on the run, for when you look
   at the DB later. They don't change the result.
+- `--summary` writes the verdict, the counts and the pages that failed as
+  Markdown, and the next step adds it to the run's summary page
+  ([cli.md](cli.md#markdown-summary)). It runs after a failing diff too
+  (`always()`); after an exit `2` there is no file to add. The container can't
+  see `$GITHUB_STEP_SUMMARY`, so the file is written in the workspace and
+  appended from there.
 
 ### Keeping the baseline in the repository
 

@@ -60,6 +60,7 @@ For how the system fits together today, see [architecture.md](../architecture.md
 | [0046](0046-unloaded-images-are-a-warning.md) | Images that didn't load are a warning on the capture; `retries` re-captures the baseline for them | 2026-11-21 |
 | [0047](0047-version-stamped-from-tag.md) | The release tag is the version; the workflow stamps it into `package.json` | 2026-11-26 |
 | [0050](0050-request-headers-hosts.md) | `requestHeadersHosts` sends `requestHeaders` to listed hosts besides the page's own; not gated | 2026-12-04 |
+| [0051](0051-markdown-summary.md) | `--summary FILE` writes Markdown rendered from the results document, for people | 2026-12-04 |
 
 ## Open questions
 
