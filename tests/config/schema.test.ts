@@ -132,6 +132,21 @@ test("stabilize.blockHosts rejects anything but a host name or *.domain", () => 
   }
 });
 
+test("requestHeadersHosts defaults to [] and lower-cases its entries", () => {
+  const d = ConfigSchema.parse({ dev: "https://d.com", prod: "https://p.com" });
+  expect(d.requestHeadersHosts).toEqual([]);
+  const h = ConfigSchema.parse({ dev: "https://d.com", prod: "https://p.com",
+    requestHeadersHosts: ["*.Drupal-Dev.example.com", " assets.example.com "] });
+  expect(h.requestHeadersHosts).toEqual(["*.drupal-dev.example.com", "assets.example.com"]);
+});
+
+test("requestHeadersHosts rejects what blockHosts rejects, naming its own field", () => {
+  for (const bad of ["https://cdn.example.com", "cdn.example.com:8080", "cdn.example.com/js", "ads*", "*", ""]) {
+    expect(() => ConfigSchema.parse({ dev: "https://d.com", prod: "https://p.com", requestHeadersHosts: [bad] }),
+      bad).toThrow("requestHeadersHosts entries are host names");
+  }
+});
+
 test("diff.allowAdded / allowRemoved default to false", () => {
   const c = ConfigSchema.parse({ dev: "https://d.com", prod: "https://p.com" });
   expect(c.diff.allowAdded).toBe(false);
