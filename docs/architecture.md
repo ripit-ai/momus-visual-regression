@@ -161,7 +161,7 @@ src/
 │   ├── browser.ts      # engine map, launch (pinned flags), newContext (media), renderingMode
 │   ├── stabilize.ts    # wait, disable animations, mask/remove selectors
 │   ├── steps.ts        # runSteps: the step vocabulary → Playwright calls; StepError
-│   ├── route.ts        # routeRequests: block hosts, scope auth headers; hostBlocked (pure)
+│   ├── route.ts        # routeRequests: block hosts, scope auth headers to listed hosts; hostMatches (pure)
 │   ├── setup.ts        # runSetup: log in once per side → in-memory session; SetupError
 │   └── screenshot.ts   # capture(url, viewport, opts, extras) → PNG buffer (page or element)
 ├── pipeline/
@@ -242,7 +242,8 @@ built-in defaults**.
 | `dev`, `prod` | Base URLs. Discovery always runs against `prod`. |
 | `browser` | `chromium` (default) \| `firefox` \| `webkit`. Gated against the baseline. |
 | `insecure` | Ignore invalid/self-signed TLS on **both** surfaces (discovery fetch and browser navigation). Off by default. |
-| `requestHeaders` | Sent on discovery fetches and page loads (e.g. CF Access headers). Names are stored, values never. |
+| `requestHeaders` | Sent on discovery fetches, and on page loads to the page's own origin (e.g. CF Access headers). Names are stored, values never. |
+| `requestHeadersHosts` | Other hosts that get `requestHeaders` on page loads, e.g. a CMS behind the same proxy. Not gated. |
 | `discovery` | `urlList`, `sitemap`, `maxPages` (0 = unlimited), `crawl` (bool or object, off by default), `include`/`exclude` globs. |
 | `viewports` | Widths; full-page height each. Gated against the baseline. |
 | `stabilize` | `waitUntil`, `settleMs`, `timeoutMs`, `disableAnimations`, `mask`, `remove`, `blockHosts`, `waitForImages`, `clock`, `reducedMotion`, `colorScheme`. Gated against the baseline. `verify` too, but it isn't gated: it changes no pixels. |

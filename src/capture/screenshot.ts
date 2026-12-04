@@ -301,6 +301,9 @@ export interface CaptureExtras {
   recipe?: Recipe;
   /** The side's session from setup, loaded into the context. */
   storageState?: StorageState;
+  /** `requestHeadersHosts`: hosts besides the page's own that get
+   * `requestHeaders` (ADR-0050). */
+  requestHeadersHosts?: readonly string[];
 }
 
 /** Capture a PNG for one url at one viewport width: the full page, or with an
@@ -335,7 +338,7 @@ export async function capture(
     const page = await context.newPage();
     const imageRequests = trackImageFailures(page);
     await recordImageErrors(page);
-    await routeRequests(page, url, { headers: requestHeaders, blockHosts });
+    await routeRequests(page, url, { headers: requestHeaders, headerHosts: extras.requestHeadersHosts, blockHosts });
     // Before navigation, so the page's first script already sees the pinned
     // date. setFixedTime leaves timers running: settle waits still elapse.
     if (opts.clock !== undefined) await page.clock.setFixedTime(new Date(opts.clock));

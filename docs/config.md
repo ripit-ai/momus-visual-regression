@@ -81,7 +81,8 @@ because screenshots taken differently aren't comparable
 | `dev` | required | Base URL of the build under test. `--dev`. |
 | `prod` | required | Base URL of the baseline, and the discovery source. Its origin is gated. `--prod`. |
 | `insecure` | `false` | Disable TLS certificate validation for discovery fetches and page loads. `--insecure`. |
-| `requestHeaders` | `{}` | Headers sent on every request, discovery and page loads alike. |
+| `requestHeaders` | `{}` | Headers sent on every discovery fetch, and during capture and setup on requests to the page's own origin and to `requestHeadersHosts`. |
+| `requestHeadersHosts` | `[]` | Hosts besides the page's own that get `requestHeaders` during capture and setup: `"cdn.example.com"`, or `"*.example.com"` for its subdomains. |
 | `browser` | `"chromium"` | Engine for every capture: `"chromium"`, `"firefox"` or `"webkit"`. Gated, and so is the engine's exact version. `--browser`. |
 
 `dev` and `prod` are treated as origins: a path prefix on the base URL is not
@@ -117,6 +118,28 @@ export default defineConfig({
   },
 });
 ```
+
+During capture the headers go to the page's own origin only, not to the
+third parties it loads: custom headers on a cross-origin request trigger a
+CORS preflight that font CDNs and the like reject. When the page loads assets
+from another host behind the same proxy, such as a headless CMS on its own
+subdomain, list that host in **`requestHeadersHosts`**, or its assets get the
+login page:
+
+```ts
+  requestHeaders: { /* as above */ },
+  // The CMS that dev and prod pages load images from, behind the same Access app.
+  requestHeadersHosts: ["*.cms-dev.example.com"],
+```
+
+Entries take the same two forms as `stabilize.blockHosts`: an exact host, or
+`*.` and a domain for its subdomains. A listed host gets the headers over
+HTTPS, or over HTTP only when the page itself is HTTP. List only hosts behind
+the same proxy: each one receives the token, and has to accept the headers on
+every request the page makes to it, fonts and `fetch()` included. A host that
+is also in `stabilize.blockHosts` is blocked. The list isn't gated: changing
+it doesn't force a new baseline
+([ADR-0050](adr/0050-request-headers-hosts.md)).
 
 Pass the values into the container at runtime with `-e`, so they stay out of the
 image and the config file:
