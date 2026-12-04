@@ -1,6 +1,6 @@
 # RFC-0008: CLI CI integration
 
-**Status:** Accepted · **Milestone:** M6 · **Created:** 2026-10-16 · **ADRs:** [0043](../adr/0043-json-results-document.md)
+**Status:** Accepted · **Milestone:** M6 · **Created:** 2026-10-16 · **ADRs:** [0043](../adr/0043-json-results-document.md), [0051](../adr/0051-markdown-summary.md)
 
 ## Summary
 
@@ -93,7 +93,8 @@ contract ([RFC-0009](0009-stability-contract.md)).
 ## Done when
 
 - [x] `--json` (with its schema published) works.
-- [ ] `--junit` and `--summary` work.
+- [ ] `--junit` works.
+- [x] `--summary` works.
 - [ ] CI metadata is detected on GitHub Actions and GitLab CI.
 - [ ] The Action is published, with a working example repo.
 - [ ] `--shard` plus `merge` produce a report identical to an unsharded run.
@@ -107,3 +108,7 @@ contract ([RFC-0009](0009-stability-contract.md)).
   stored run can be exported
   ([ADR-0043](../adr/0043-json-results-document.md)). The rest of the proposal
   is unchanged and not yet built.
+- **2026-12-04:** `--summary FILE` shipped on `run` and `report`. It is rendered
+  from the `--json` document, lists every comparison that fails the run (not
+  only failures and errors), and is capped and escaped for GitHub's step
+  summary ([ADR-0051](../adr/0051-markdown-summary.md)).

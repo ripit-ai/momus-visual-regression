@@ -96,6 +96,7 @@ exits 2 without saving a baseline.
 | `--branch NAME` | Record the branch this run tested. |
 | `--pr N` | Record the pull request this run tested. |
 | `--json FILE` | Also write the results document to `FILE` ([JSON results](#json-results)). |
+| `--summary FILE` | Also write a Markdown summary to `FILE` ([Markdown summary](#markdown-summary)). |
 
 On completion `momus run` prints, for example:
 
@@ -121,6 +122,7 @@ prod URLs included.
 | `--report-images MODE` | `embed`, `link` or `thumbnails`; overrides `output.reportImages`. |
 | `--config FILE` | Path to the config file (default `./momus.config.ts`); used for `output.db` and `output.report`. |
 | `--json FILE` | Also write the run's results document to `FILE` ([JSON results](#json-results)). |
+| `--summary FILE` | Also write the run's Markdown summary to `FILE` ([Markdown summary](#markdown-summary)). |
 
 Exits `0` on success and `2` if there is no DB file, no runs, or no run with that
 id (the message lists the ids available).
@@ -179,6 +181,43 @@ Schema is [results.schema.json](results.schema.json).
   and `failsGate` don't depend on it. `summary.unloaded` counts the comparisons
   that have any ([config.md](config.md#images-that-didnt-load)).
 - New fields may appear in any 1.x release. Ignore keys you don't know.
+
+## Markdown summary
+
+`--summary FILE` on `run` or `report` writes a short Markdown account of the
+run, for a CI job's summary page or a pull request comment. It is built from
+the same document as `--json`, so the verdict and outcomes always agree with
+it, and it can be written with or without `--json`. It overwrites `FILE`.
+
+```markdown
+## momus: ❌ FAIL
+
+Run #7 compared [https://dev.example.com](<https://dev.example.com>) against [https://www.example.com](<https://www.example.com>).
+
+38 comparisons: 35 passed, 2 failed, 1 errored, 0 unstable, 0 added, 0 removed.
+1 comparison was captured with images that didn't load. Their outcomes are unchanged, but a missing image can look like a change.
+
+| Outcome | Page | Viewport | Score | Fail score | Detail |
+| --- | --- | --- | --- | --- | --- |
+| fail | /about ([dev](<https://dev.example.com/about>), [prod](<https://www.example.com/about>)) | 375 | 3.42% | 1.00% |  |
+| fail | /blog ([dev](<https://dev.example.com/blog>), [prod](<https://www.example.com/blog>)) | 1280 | 1.06% | 1.00% | prod was captured without 1 image |
+| error | /apply ([dev](<https://dev.example.com/apply>), [prod](<https://www.example.com/apply>)) | 1280 |  |  | Timeout 15000ms exceeded. |
+
+momus 1.2.0 · baseline captured 2026-11-15T03:00:00.000Z · images in momus-report.html
+```
+
+- **The table lists every comparison that fails the run**: failures, highest
+  score first, then errors, and added or removed targets unless they're
+  allowed. Passing and unstable comparisons are only counted. The table stops
+  at 50 rows and says how many more there are.
+- **It has no images.** GitHub's summaries don't show `data:` images; the
+  links open each page on dev and prod, and the HTML report has the
+  screenshots. Labels and messages are trimmed and escaped, so a summary stays
+  well under GitHub's 1 MiB limit.
+- **It is for people.** Its wording and layout may change in any release, so
+  scripts should read `--json` ([stability.md](stability.md)).
+- **When a run exits `2`, there is no summary**, as there is no report or
+  results document: the run didn't produce results.
 
 ## Exit codes
 
