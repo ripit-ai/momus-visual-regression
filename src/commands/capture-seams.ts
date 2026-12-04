@@ -16,9 +16,10 @@ export function captureSeams(browser: Browser, config: ResolvedConfig) {
     setupDev: async () => { sessions.dev = await runSetup(browser, "dev", config); },
     setupProd: async () => { sessions.prod = await runSetup(browser, "prod", config); },
     captureProd: (url: string, viewport: number, cfg: ResolvedConfig, recipe?: Recipe) =>
-      capture(browser, url, viewport, cfg.stabilize, cfg.insecure, cfg.requestHeaders, { recipe, storageState: sessions.prod }),
+      capture(browser, url, viewport, cfg.stabilize, cfg.insecure, cfg.requestHeaders,
+        { recipe, storageState: sessions.prod, requestHeadersHosts: cfg.requestHeadersHosts }),
     getDev: (job: Job) =>
       capture(browser, job.devUrl, job.viewport, config.stabilize, config.insecure, config.requestHeaders,
-        { recipe: job.recipe, storageState: sessions.dev }),
+        { recipe: job.recipe, storageState: sessions.dev, requestHeadersHosts: config.requestHeadersHosts }),
   };
 }

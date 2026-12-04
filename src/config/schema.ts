@@ -110,7 +110,16 @@ const SetupSchema = z.object({
 /** A host name, or `*.` and a domain for its subdomains. No wildcard anywhere
  * else: a glob like `ads*` could match the site under test without anyone
  * noticing until every capture errored. */
-const BLOCK_HOST = /^(\*\.)?[a-z0-9_-]+(\.[a-z0-9_-]+)*$/;
+const HOST_PATTERN = /^(\*\.)?[a-z0-9_-]+(\.[a-z0-9_-]+)*$/;
+
+/** A list of HOST_PATTERN entries, matched by `hostMatches` in
+ * src/capture/route.ts. Lower-cased so "CDN.example.com" and
+ * "cdn.example.com" are one entry, in the gate and in matching. */
+const hostList = (field: string) =>
+  z.array(z.string().trim().toLowerCase().regex(HOST_PATTERN, {
+    message: `${field} entries are host names like "cdn.example.com" or "*.example.com", ` +
+      "with no scheme, port or path",
+  })).default([]);
 
 // Sections use .prefault({}), not .default({}): Zod 4 returns a default as-is,
 // so a missing section would come back as {} without its fields' defaults.
@@ -119,6 +128,9 @@ export const ConfigSchema = z.object({
   prod: z.string().url(),
   insecure: z.boolean().default(false),
   requestHeaders: z.record(z.string(), z.string()).default({}),
+  // Hosts besides the page's own origin that get requestHeaders (ADR-0050).
+  // Not gated: headers decide whether a request is let through, not how it renders.
+  requestHeadersHosts: hostList("requestHeadersHosts"),
   browser: z.enum(["chromium", "firefox", "webkit"]).default("chromium"),
   discovery: z.object({
     urlList: z.string().optional(),
@@ -146,12 +158,8 @@ export const ConfigSchema = z.object({
     disableAnimations: z.boolean().default(true),
     mask: z.array(z.string()).default([]),
     remove: z.array(z.string()).default([]),
-    // Requests to these hosts are aborted during capture (ADR-0044). Lower-cased
-    // so "CDN.example.com" and "cdn.example.com" are one entry in the gate.
-    blockHosts: z.array(z.string().trim().toLowerCase().regex(BLOCK_HOST, {
-      message: 'stabilize.blockHosts entries are host names like "cdn.example.com" or "*.example.com", ' +
-        "with no scheme, port or path",
-    })).default([]),
+    // Requests to these hosts are aborted during capture (ADR-0044).
+    blockHosts: hostList("stabilize.blockHosts"),
     // RFC-0006. Each changes pixels, so each is gated (ADR-0032).
     waitForImages: z.boolean().default(true),
     clock: z.string().refine((s) => !Number.isNaN(Date.parse(s)), {
