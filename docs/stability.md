@@ -25,7 +25,8 @@ across every 1.x release ([RFC-0009](rfcs/0009-stability-contract.md)).
 - **Reading 1.x databases from 2.x.** The 2.0 server imports a 1.x `.sqlite`
   once ([RFC-0010](rfcs/0010-server.md)); the 2.x CLI need not open one
   directly.
-- The HTML report's markup, log text, and progress output.
+- The HTML report's markup, the `--summary` Markdown, log text, and progress
+  output. Scripts read the `--json` document instead.
 - Anything under `src/` that `src/index.ts` doesn't export, including the
   pipeline and its seams.
 

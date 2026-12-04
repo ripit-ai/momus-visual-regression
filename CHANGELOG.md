@@ -16,6 +16,14 @@ lists a `Deprecated` section, even when it is empty.
   compatibility gate; a baseline captured before it blocked nothing, so it
   stays diffable while the list is empty
   ([ADR-0044](docs/adr/0044-block-hosts.md)).
+- **`--summary FILE`** on `run` and `report` writes a Markdown summary for a CI
+  job's summary page or a pull request comment: the verdict, the counts, and
+  a table of every comparison that fails the run, highest score first, with
+  links to each page on dev and prod. It is rendered from the same document as
+  `--json`, has no images, and stays under GitHub's 1 MiB limit: 50 rows at
+  most, with long text trimmed. Its layout isn't part of the 1.x contract;
+  scripts should read `--json`
+  ([ADR-0051](docs/adr/0051-markdown-summary.md)).
 - **Images that didn't load are reported.** A capture now records the rendered
   images that failed or were still loading when it was taken (`<img>`, CSS
   backgrounds, video posters), including an image the page swapped for a
