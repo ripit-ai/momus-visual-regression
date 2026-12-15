@@ -51,6 +51,16 @@ lists a `Deprecated` section, even when it is empty.
 - **DB schema v8.** Opening an older `.sqlite` upgrades it in place; momus 1.1.0
   and earlier can't open it afterwards.
 
+### Fixed
+
+- **A page whose network never goes idle keeps its lazy images.** The wait for
+  `stabilize.waitUntil` could use up all of `timeoutMs`, and the page was then
+  captured without being scrolled: every lazy image further down was missing,
+  with no warning. One hung request was enough, so it showed up as an
+  occasional false failure. The wait now leaves up to 5 s for the scroll. A
+  baseline captured with such holes needs re-capturing
+  ([ADR-0052](docs/adr/0052-settle-wait-leaves-room-for-the-scroll.md)).
+
 ### Security
 
 - **`requestHeaders` values are no longer written to the `.sqlite`.** They were

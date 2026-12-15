@@ -31,6 +31,16 @@ const pages: Record<string, string> = {
   "/lazy": `<body style="margin:0"><div style="height:6000px"></div><img loading="lazy" src="/slow.png" style="display:block"></body>`,
   // Never requested: a lazy image inside display:none never loads or errors.
   "/hidden-lazy": `<body style="margin:0"><div style="display:none"><img loading="lazy" src="/slow.png"></div><p>visible</p></body>`,
+  // A request that never ends, as a long poll or a hung script does: the page
+  // never reaches networkidle.
+  "/lazy-busy": `<body style="margin:0"><div style="height:6000px"></div><img loading="lazy" src="/slow.png" style="display:block">
+    <script>fetch("/never")</script></body>`,
+  // The same for \`load\`, which a hung image in the page holds back.
+  "/lazy-no-load": `<body style="margin:0"><img src="/never.png" width="20" height="20" style="display:block"><div style="height:6000px"></div>
+    <img loading="lazy" src="/slow.png" style="display:block"></body>`,
+  // Content that arrives late, with a lazy image in it, on a page that does settle.
+  "/lazy-late": `<body style="margin:0"><div id="c"></div><script>fetch("/late").then(() => {
+    document.getElementById("c").innerHTML = '<div style="height:6000px"></div><img loading="lazy" src="/slow.png" style="display:block">' })</script></body>`,
   "/lazy-never": `<body style="margin:0"><div style="height:6000px"></div><img loading="lazy" src="/never.png" style="display:block"></body>`,
 };
 
@@ -46,7 +56,11 @@ beforeAll(async () => {
         await Bun.sleep(800);
         return new Response(new Uint8Array(TALL), { headers: { "content-type": "image/png" } });
       }
-      if (path === "/never.png") return new Promise<Response>(() => {}); // stop(true) ends it
+      if (path === "/late") {
+        await Bun.sleep(1500);
+        return new Response("ok");
+      }
+      if (path === "/never.png" || path === "/never") return new Promise<Response>(() => {}); // stop(true) ends it
       const body = pages[path];
       return body === undefined
         ? new Response("not found", { status: 404 })
@@ -97,6 +111,24 @@ maybe("clock doesn't stop autoScroll from ending on an infinite-scroll page", as
 
 maybe("waitForImages waits for a lazy image that scrolling requested", async () => {
   const res = await capture(browser, url("/lazy"), 375, { ...STAB, waitUntil: "networkidle" });
+  expect(res.ok).toBe(true);
+  expect(decode(res.png!).height).toBeGreaterThanOrEqual(6300);
+});
+
+// A wait that never settles must not use up the budget the scroll needs: a page
+// captured without scrolling has a hole where every lazy image should be.
+for (const [waitUntil, path] of [["networkidle", "/lazy-busy"], ["load", "/lazy-no-load"]] as const) {
+  maybe(`a page that never reaches ${waitUntil} is still scrolled, within timeoutMs`, async () => {
+    const t0 = Date.now();
+    const res = await capture(browser, url(path), 375, { ...STAB, waitUntil, timeoutMs: 5000 });
+    expect(res.ok).toBe(true);
+    expect(decode(res.png!).height).toBeGreaterThanOrEqual(6300);
+    expect(Date.now() - t0).toBeLessThan(8000);
+  });
+}
+
+maybe("a page that settles late is scrolled after it settles", async () => {
+  const res = await capture(browser, url("/lazy-late"), 375, { ...STAB, waitUntil: "networkidle", timeoutMs: 6000 });
   expect(res.ok).toBe(true);
   expect(decode(res.png!).height).toBeGreaterThanOrEqual(6300);
 });

@@ -61,6 +61,7 @@ For how the system fits together today, see [architecture.md](../architecture.md
 | [0047](0047-version-stamped-from-tag.md) | The release tag is the version; the workflow stamps it into `package.json` | 2026-11-26 |
 | [0050](0050-request-headers-hosts.md) | `requestHeadersHosts` sends `requestHeaders` to listed hosts besides the page's own; not gated | 2026-12-04 |
 | [0051](0051-markdown-summary.md) | `--summary FILE` writes Markdown rendered from the results document, for people | 2026-12-04 |
+| [0052](0052-settle-wait-leaves-room-for-the-scroll.md) | The first load wait leaves time to scroll, so a page that never goes idle still loads its lazy images | 2026-12-15 |
 
 ## Open questions
 
