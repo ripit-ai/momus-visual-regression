@@ -281,8 +281,10 @@ message, surfaced in the report as an error card.
   stored ([ADR-0035](adr/0035-change-regions-and-the-pad-band.md)).
 - **One side fails to capture**: the row is `error`, and it keeps the image of
   the side that rendered, so the report can show it.
-- **`networkidle` never settles**: capped by `stabilize.timeoutMs`, then capture
-  anyway.
+- **`networkidle` (or `load`) never settles**: the wait ends up to 5 s before
+  `stabilize.timeoutMs`, so the page is still scrolled and its lazy images
+  load, then capture anyway
+  ([ADR-0052](adr/0052-settle-wait-leaves-room-for-the-scroll.md)).
 - **Browser missing**: checked up front, names the engine, points at
   `momus install-browser`. Never auto-downloads mid-run.
 - **Nothing discovered**: hard error — no sitemap, no urlList, and crawl off
