@@ -181,7 +181,7 @@ pixels, so all of them are gated.
 | Field | Default | Description |
 | --- | --- | --- |
 | `stabilize` | `{}` | Capture settings. |
-| `stabilize.waitUntil` | `"networkidle"` | Navigation wait: `"load"`, `"domcontentloaded"` or `"networkidle"`. |
+| `stabilize.waitUntil` | `"networkidle"` | Navigation wait: `"load"`, `"domcontentloaded"` or `"networkidle"`. Ends 5 s before `timeoutMs` (or halfway, if that is later) when the page never gets there, so it can still be scrolled. |
 | `stabilize.settleMs` | `500` | Extra delay after load. |
 | `stabilize.timeoutMs` | `15000` | Per-page capture budget, steps included. |
 | `stabilize.disableAnimations` | `true` | Freeze CSS animations and transitions. |

@@ -61,6 +61,19 @@ export async function removeSelectors(page: Page, selectors: string[]): Promise<
   }, selectors);
 }
 
+/** What the first load wait leaves of the budget for the scroll and the waits
+ * after it. */
+const AFTER_SETTLE_MS = 5000;
+
+/** How long the first load wait may take. A page whose network never goes idle
+ * (long polling, one hung request) spends all it is given; given everything, it
+ * was captured without the scroll, with a hole for every lazy image and nothing
+ * to say so (ADR-0052). At most half is held back, so a short `timeoutMs` still
+ * waits for the page. */
+export function settleBudget(remaining: number): number {
+  return Math.max(0, remaining - Math.min(AFTER_SETTLE_MS, remaining / 2));
+}
+
 /** Scroll the page top-to-bottom in steps, pausing so lazy content triggers —
  * IntersectionObserver-based lazy loading only fires when elements enter the
  * viewport, and neither a static load nor a full-page screenshot scrolls — then
@@ -351,12 +364,13 @@ export async function capture(
     }
     // Soft settle: if the page loaded but `load`/`networkidle` never settles
     // (long-polling, beacons), capture anyway rather than erroring (spec §7).
-    // Use the REMAINING budget; skip if already exhausted (never pass 0 —
-    // Playwright treats timeout:0 as "no timeout" / wait forever).
-    const remaining = deadline - Date.now();
-    if (opts.waitUntil !== "domcontentloaded" && remaining > 0) {
+    // Use the REMAINING budget, less what the scroll needs; skip if already
+    // exhausted (never pass 0 — Playwright treats timeout:0 as "no timeout" /
+    // wait forever).
+    const settle = settleBudget(deadline - Date.now());
+    if (opts.waitUntil !== "domcontentloaded" && settle > 0) {
       try {
-        await page.waitForLoadState(opts.waitUntil, { timeout: remaining });
+        await page.waitForLoadState(opts.waitUntil, { timeout: settle });
       } catch {
         // network never went idle within budget — proceed to capture
       }
@@ -371,7 +385,9 @@ export async function capture(
       budget = deadline - Date.now();
       if (budget > 0) {
         try {
-          await page.waitForLoadState("networkidle", { timeout: budget });
+          // Half of it: on a page that never goes idle this spends all it gets,
+          // and the fonts and images below still need waiting for.
+          await page.waitForLoadState("networkidle", { timeout: budget / 2 });
         } catch {
           // scroll-triggered loads didn't fully idle within budget — capture anyway
         }

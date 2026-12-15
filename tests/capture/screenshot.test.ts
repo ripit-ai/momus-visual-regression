@@ -1,6 +1,6 @@
 // tests/capture/screenshot.test.ts
 import { test, expect } from "bun:test";
-import { capture } from "../../src/capture/screenshot";
+import { capture, settleBudget } from "../../src/capture/screenshot";
 
 const STAB = { waitUntil: "load" as const, settleMs: 0, timeoutMs: 1000, disableAnimations: true, mask: [], remove: [] };
 
@@ -135,4 +135,15 @@ test("capture emulates the configured reducedMotion and colorScheme", async () =
     { ...STAB, reducedMotion: "reduce", colorScheme: "dark" });
   expect(opts.reducedMotion).toBe("reduce");
   expect(opts.colorScheme).toBe("dark");
+});
+
+test("settleBudget holds back 5 s for the scroll, and never more than half", () => {
+  expect(settleBudget(30000)).toBe(25000);
+  expect(settleBudget(10000)).toBe(5000);
+  expect(settleBudget(3000)).toBe(1500);
+});
+
+test("settleBudget is 0 when the budget is spent, so the wait is skipped", () => {
+  expect(settleBudget(0)).toBe(0);
+  expect(settleBudget(-200)).toBe(0);
 });
