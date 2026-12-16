@@ -245,7 +245,7 @@ built-in defaults**.
 | `requestHeaders` | Sent on discovery fetches and page loads (e.g. CF Access headers). Names are stored, values never. |
 | `discovery` | `urlList`, `sitemap`, `maxPages` (0 = unlimited), `crawl` (bool or object, off by default), `include`/`exclude` globs. |
 | `viewports` | Widths; full-page height each. Gated against the baseline. |
-| `stabilize` | `waitUntil`, `settleMs`, `timeoutMs`, `disableAnimations`, `mask`, `remove`, `blockHosts`, `waitForImages`, `clock`, `reducedMotion`, `colorScheme`. Gated against the baseline. `verify` too, but it isn't gated: it changes no pixels. |
+| `stabilize` | `waitUntil`, `settleMs`, `timeoutMs`, `disableAnimations`, `mask`, `remove`, `blockHosts`, `waitForImages`, `clock`, `reducedMotion`, `colorScheme`, `flattenTransforms`. Gated against the baseline. `verify` too, but it isn't gated: it changes no pixels. |
 | `retries` | Dev re-captures for a target that fails the gate (0–10, default 0). Not gated. |
 | `diff` | `threshold` (per-pixel sensitivity) and `failScore` (page-level gate) — two different knobs, see [ADR-0004](adr/0004-two-threshold-knobs.md). Plus per-path `overrides`, and `includeAA` (default false: anti-aliasing detection on). |
 | `concurrency` | `screenshots` (the `--concurrency` flag maps here) and `diffWorkers` (config only). |
