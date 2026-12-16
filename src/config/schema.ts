@@ -167,6 +167,9 @@ export const ConfigSchema = z.object({
     }).optional(),
     reducedMotion: z.enum(["reduce", "no-preference"]).default("reduce"),
     colorScheme: z.enum(["light", "dark", "no-preference"]).default("light"),
+    // Off by default: it moves edge pixels, so turning it on means
+    // re-capturing the baseline (ADR-0053).
+    flattenTransforms: z.boolean().default(false),
     // Opt-in: it doubles the cost of every baseline capture (RFC-0006).
     verify: z.boolean().default(false),
   }).strict().prefault({}),

@@ -5,16 +5,17 @@ import type { SnapshotMeta } from "../store/db";
 import type { StabilizeOptions } from "../capture/screenshot";
 import type { Rendering } from "../capture/browser";
 
-/** RFC-0006's capture settings, each with what a baseline that predates it was
- * captured with. Two of those aren't today's defaults, so a default config
+/** Capture settings added later, each with what a baseline that predates it was
+ * captured with. Two of RFC-0006's aren't today's defaults, so a default config
  * refuses such a baseline with a hint rather than diff it against a different
  * capture (ADR-0032). `clock` reads as unset either way: JSON drops undefined,
  * so an old baseline and one captured without a clock look the same. */
-const RFC_0006_STABILIZE: ReadonlyArray<readonly [keyof StabilizeOptions, unknown]> = [
+const LATER_STABILIZE: ReadonlyArray<readonly [keyof StabilizeOptions, unknown]> = [
   ["waitForImages", false],
   ["clock", null],
   ["reducedMotion", "no-preference"],
   ["colorScheme", "light"],
+  ["flattenTransforms", false], // ADR-0053
 ];
 
 const shown = (v: unknown) => (v === null ? "unset" : JSON.stringify(v));
@@ -96,7 +97,7 @@ export function baselineConflict(
     return `stabilize.blockHosts differs: config ${JSON.stringify(cb)} vs baseline ${JSON.stringify(sb)}`;
   }
 
-  for (const [key, before] of RFC_0006_STABILIZE) {
+  for (const [key, before] of LATER_STABILIZE) {
     const live = cs[key] ?? null;
     const stored = ss[key] ?? before;
     if (live !== stored) {

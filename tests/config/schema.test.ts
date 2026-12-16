@@ -280,6 +280,12 @@ test("stabilize.clock must be a parseable date", () => {
   expect(r.error!.issues[0]!.message).toBe("stabilize.clock must be an ISO date, e.g. 2026-01-01T00:00:00Z");
 });
 
+test("stabilize.flattenTransforms is off unless set", () => {
+  const base = { dev: "https://dev.example.com", prod: "https://www.example.com" };
+  expect(ConfigSchema.parse(base).stabilize.flattenTransforms).toBe(false);
+  expect(ConfigSchema.parse({ ...base, stabilize: { flattenTransforms: true } }).stabilize.flattenTransforms).toBe(true);
+});
+
 test("retries is an integer from 0 to 10", () => {
   const base = { dev: "https://dev.example.com", prod: "https://www.example.com" };
   expect(ConfigSchema.parse({ ...base, retries: 10 }).retries).toBe(10);
