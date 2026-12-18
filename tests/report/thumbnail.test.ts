@@ -34,3 +34,12 @@ test("thumbnail is much smaller than the capture it previews", async () => {
   });
   expect((await thumbnail(src)).length).toBeLessThan(src.length / 4);
 });
+
+test("a page too tall for WebP is narrowed until it fits, so it still has a preview", async () => {
+  // 375 px is narrower than a preview, so nothing else would scale it down, and
+  // WebP stops at 16,383 px a side (ADR-0054).
+  const m = await meta(await thumbnail(png(375, 20000, (x, y) => [x % 256, y % 256, 90, 255])));
+  expect(m.format).toBe("webp");
+  expect(m.height).toBeLessThanOrEqual(16383);
+  expect(m.width).toBe(Math.floor(375 * 16383 / 20000)); // 307
+});

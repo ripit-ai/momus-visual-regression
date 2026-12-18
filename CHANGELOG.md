@@ -44,6 +44,13 @@ lists a `Deprecated` section, even when it is empty.
 - **DB schema v8.** Opening an older `.sqlite` upgrades it in place; momus 1.1.0
   and earlier can't open it afterwards.
 
+### Fixed
+
+- **Previews of very tall pages.** WebP stops at 16,383 px a side, so a long
+  page at a phone width (375 px wide is never scaled down) had no preview, and
+  the report showed the linked original instead, which is missing when the
+  report is opened on its own. Such a preview is now narrowed until it fits.
+
 ### Security
 
 - **`requestHeaders` values are no longer written to the `.sqlite`.** They were

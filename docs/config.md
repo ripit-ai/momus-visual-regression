@@ -347,7 +347,8 @@ but heavy for a large site. `link` writes the PNGs to `<report name>-images/`
 beside the report. `thumbnails` inlines small WebP previews and links the
 originals, which the 1:1 view loads. With `link` or `thumbnails`, keep the
 directory with the report. Previews are for display only; diffs always use the
-full captures.
+full captures. A preview is at most 16,383 px tall, WebP's limit: a longer page
+(common at a phone width) gets a narrower preview.
 
 **`fullSizeImages`**: `"failures"` keeps full-size images only for comparisons
 that didn't pass (failed, errored, added, removed or unstable). The ones that
