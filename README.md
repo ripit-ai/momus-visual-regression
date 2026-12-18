@@ -45,7 +45,8 @@ docker run --rm -v "$PWD:/work" bjhale/momus run --config momus.config.ts
 Open the generated `momus-report.html` in any browser — it is fully
 self-contained (images are embedded), so it can be committed as a CI artifact or
 emailed as-is. For a large site, `--report-images thumbnails` keeps it small
-(see [`output.reportImages`](docs/config.md#output)). No `install-browser` step
+(see [`output.reportImages`](docs/config.md#output)), and `--failures-report`
+writes a one-file page of just the failures to link from CI. No `install-browser` step
 is needed: the browser engines are in the image.
 
 To capture prod once and compare several dev builds against it:

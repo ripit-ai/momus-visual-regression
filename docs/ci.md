@@ -77,6 +77,12 @@ jobs:
   ([config.md](config.md#output)).
 - `--commit`, `--branch` and `--pr` are recorded on the run, for when you look
   at the DB later. They don't change the result.
+- To open the failures from the job's summary, add `--failures-report
+  momus-failures.html` and upload that file on its own with
+  `actions/upload-artifact@v7` and `archive: false`. GitHub then serves it as a
+  page instead of a zip, and the step's `artifact-url` output is a link for
+  the summary ([Failures report](cli.md#failures-report)). Add
+  `output.fullSizeImages: "failures"` to shrink the full report's zip as well.
 
 ### Keeping the baseline in the repository
 

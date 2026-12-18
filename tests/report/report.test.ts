@@ -64,3 +64,39 @@ test("writeReport on a missing run throws", async () => {
   const db = openDb(":memory:");
   await expect(writeReport(db, 99, `${import.meta.dir}/.tmp-never.html`)).rejects.toThrow("run 99 not found");
 });
+
+test("writeFailuresReport writes one file: what didn't pass, every image inline", async () => {
+  const { PNG } = await import("pngjs");
+  const p = new PNG({ width: 8, height: 8 });
+  p.data.fill(120);
+  const img = new Uint8Array(PNG.sync.write(p));
+  const { writeFailuresReport } = await import("../../src/report/report");
+  const { readRun, readComparisons } = await import("../../src/store/db");
+  const db = openDb(":memory:");
+  const runId = startRun(db, { devBaseUrl: "https://dev", prodBaseUrl: "https://prod", configJson: "{}", startedAt: "t" });
+  for (const [path, passed] of [["/ok", true], ["/changed", false]] as const) {
+    saveComparison(db, runId, { path, viewport: 1280, devUrl: "d", prodUrl: "p", devImage: img, prodImage: img,
+      diffImage: img, width: 8, height: 8, diffPixels: passed ? 0 : 9, diffScore: passed ? 0 : 0.14, passed, status: "ok" });
+  }
+  finishRun(db, runId, "complete", "t2");
+  const out = `${import.meta.dir}/.tmp-failures.html`;
+  try {
+    await writeFailuresReport(readRun(db, runId)!, readComparisons(db, runId), out);
+    const html = await Bun.file(out).text();
+    expect(html).toContain('data-label="/changed"');
+    expect(html).not.toContain('data-label="/ok"');
+    expect(html).toContain("2 comparisons · 1 passed · 1 failed");
+    expect(html).toContain("data:image/webp;base64,");
+    expect(html).not.toMatch(/<img src="(?!data:)/);
+    expect(await Bun.file(`${import.meta.dir}/.tmp-failures-images`).exists()).toBe(false);
+  } finally {
+    await Bun.file(out).delete().catch(() => {});
+  }
+});
+
+test("writtenFiles lists what a command wrote", async () => {
+  const { writtenFiles } = await import("../../src/report/report");
+  expect(writtenFiles(["r.html", undefined, undefined])).toBe("r.html");
+  expect(writtenFiles(["r.html", "r.json", undefined])).toBe("r.html and r.json");
+  expect(writtenFiles(["r.html", "r.json", "f.html"])).toBe("r.html, r.json and f.html");
+});

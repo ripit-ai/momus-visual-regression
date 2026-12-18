@@ -122,3 +122,30 @@ test("--json names the linked PNGs, which exist", async () => {
   expect(c.dev.image.file).toBe(join(dir, "r-images", "0001-dev.png"));
   expect(existsSync(c.dev.image.file)).toBe(true);
 });
+
+test("--failures-report writes the failures page beside the report, and full-size images for failures only", async () => {
+  const log = spyOn(console, "log").mockImplementation(() => {});
+  spyOn(console, "error").mockImplementation(() => {});
+  const p = project();
+  writeFileSync(p.cfg, JSON.stringify({ dev: "https://d.example.com", prod: "https://p.example.com",
+    output: { db: p.db, report: p.out, reportImages: "thumbnails", fullSizeImages: "failures" } }));
+  const { PNG } = await import("pngjs");
+  const img = new PNG({ width: 4, height: 4 });
+  img.data.fill(90);
+  const png = new Uint8Array(PNG.sync.write(img));
+  const db = openDb(p.db);
+  const id = startRun(db, { devBaseUrl: "d", prodBaseUrl: "p", configJson: "{}", startedAt: "t" });
+  saveComparison(db, id, { path: "/a", viewport: 375, devUrl: "d", prodUrl: "p", status: "ok", diffScore: 0.2,
+    failScore: 0, passed: false, devImage: png, prodImage: png, diffImage: png });
+  saveComparison(db, id, { path: "/b", viewport: 375, devUrl: "d", prodUrl: "p", status: "ok", diffScore: 0,
+    failScore: 0, passed: true, devImage: png, prodImage: png, diffImage: png });
+  finishRun(db, id, "complete", "f");
+  db.close();
+  const failures = join(dir, "failures.html");
+  expect(await reportCommand(parseCliArgs(["report", "--config", p.cfg, "--failures-report", failures]))).toBe(0);
+  expect(await Bun.file(failures).text()).toContain('data-label="/a"');
+  // The full report linked /a's originals and kept only previews of /b.
+  expect(existsSync(join(dir, "r-images", "0001-dev.png"))).toBe(true);
+  expect(existsSync(join(dir, "r-images", "0002-dev.png"))).toBe(false);
+  expect(log).toHaveBeenCalledWith(`Wrote ${p.out} and ${failures} for run #${id}.`);
+});
