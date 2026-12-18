@@ -8,13 +8,15 @@ export const STYLES = `
   header .verdict { font-size: 1.25rem; font-weight: 700; }
   header.PASS .verdict { color: #3fb950; }
   header.FAIL .verdict { color: #f85149; }
-  header .urls, header .run, header .counts, header .extras { color: #9aa0a6; margin-top: .25rem; }
+  header .urls, header .run, header .counts, header .extras, header .scope { color: #9aa0a6; margin-top: .25rem; }
   .filters { margin-top: .6rem; display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
   .statuses { display: inline-flex; flex-wrap: wrap; gap: .3rem; }
   .filters button, .filters select, .filters input, .modes button {
     background: #1b1b1b; color: #ccc; border: 1px solid #444; border-radius: .35rem;
     padding: .25rem .65rem; font: inherit; cursor: pointer; }
   .filters input[type="search"] { cursor: text; min-width: 14rem; }
+  .modes button:disabled { opacity: .4; cursor: not-allowed; }
+  .empty { padding: 1rem 1.5rem; color: #9aa0a6; }
   .filters [aria-pressed="true"], .modes [aria-pressed="true"] { background: #2d6cdf; border-color: #2d6cdf; color: #fff; }
   .filters .n { opacity: .75; font-size: .8em; }
   .shown, .keys { color: #888; font-size: .8rem; }

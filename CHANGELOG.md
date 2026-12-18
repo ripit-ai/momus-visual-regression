@@ -10,6 +10,15 @@ lists a `Deprecated` section, even when it is empty.
 
 ### Added
 
+- **`--failures-report FILE`** on `run` and `report` writes a second report
+  with only the comparisons that didn't pass, in one HTML file a CI job can
+  link and a browser opens as it is. Its images are full size and lossless,
+  worst comparison first, up to 100 MB; after that, previews. The header still
+  counts the whole run ([ADR-0054](docs/adr/0054-failures-report-and-full-size-for-failures.md)).
+- **`output.fullSizeImages: "failures"`** keeps full-size images only for
+  comparisons that didn't pass; the rest get a preview and no 1:1 view. The
+  default, `"all"`, changes nothing.
+
 - **`stabilize.blockHosts`** aborts requests to listed hosts (exact, or
   `*.example.com` for subdomains) during setup and capture, so trackers and
   A/B testing scripts can't change what's rendered. It joins the baseline
@@ -67,6 +76,11 @@ lists a `Deprecated` section, even when it is empty.
   occasional false failure. The wait now leaves up to 5 s for the scroll. A
   baseline captured with such holes needs re-capturing
   ([ADR-0052](docs/adr/0052-settle-wait-leaves-room-for-the-scroll.md)).
+
+- **Previews of very tall pages.** WebP stops at 16,383 px a side, so a long
+  page at a phone width (375 px wide is never scaled down) had no preview, and
+  the report showed the linked original instead, which is missing when the
+  report is opened on its own. Such a preview is now narrowed until it fits.
 
 ### Security
 

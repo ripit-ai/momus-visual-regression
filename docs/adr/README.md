@@ -63,6 +63,7 @@ For how the system fits together today, see [architecture.md](../architecture.md
 | [0051](0051-markdown-summary.md) | `--summary FILE` writes Markdown rendered from the results document, for people | 2026-12-04 |
 | [0052](0052-settle-wait-leaves-room-for-the-scroll.md) | The first load wait leaves time to scroll, so a page that never goes idle still loads its lazy images | 2026-12-15 |
 | [0053](0053-flatten-transforms.md) | `stabilize.flattenTransforms` draws flat 3D transforms in 2D | 2026-12-16 |
+| [0054](0054-failures-report-and-full-size-for-failures.md) | `--failures-report` writes the failures in one file, full size up to 100 MB; `fullSizeImages: "failures"`; tall previews narrowed to fit WebP | 2026-12-17 |
 
 ## Open questions
 

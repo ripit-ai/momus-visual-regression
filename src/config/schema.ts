@@ -202,6 +202,10 @@ export const ConfigSchema = z.object({
     // Where the report's images live (RFC-0007): inline (one self-contained
     // file), beside it, or inline previews with the originals beside it.
     reportImages: z.enum(["embed", "link", "thumbnails"]).default("embed"),
+    // Which comparisons keep full-size images in the report; the others get a
+    // preview only. "failures" drops what a passing page rarely needs: on a
+    // strict gate its two sides are identical (ADR-0054).
+    fullSizeImages: z.enum(["all", "failures"]).default("all"),
   }).strict().prefault({}),
   scenarios: z.array(ScenarioSchema).default([]).superRefine((list, ctx) => {
     const seen = new Set<string>();

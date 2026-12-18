@@ -10,7 +10,7 @@ import { openDb, readComparisons, readBaselineImages, readRun } from "../store/d
 import { runFlow, type RunFlowResult } from "../pipeline/run-flow";
 import { captureSeams } from "./capture-seams";
 import { exitCodeFor } from "../pipeline/verdict";
-import { writeReport, writeResults, writtenFiles } from "../report/report";
+import { writeFailuresReport, writeReport, writeResults, writtenFiles } from "../report/report";
 import { hasUnloadedImages, unloadedBaselineWarning } from "../report/summary";
 import type { ResolvedConfig } from "../config/schema";
 import type { ComparisonRecord } from "../types";
@@ -101,9 +101,12 @@ async function runWithDb(parsed: ParsedCli, config: ResolvedConfig, db: Database
   // Read comparisons once and reuse for both the report and the exit code.
   const rows = readComparisons(db, result.runId);
   // config.diff carries allowAdded/allowRemoved; one gate for report and exit code.
-  const images = await writeReport(db, result.runId, config.output.report, rows, config.output.reportImages);
+  const images = await writeReport(db, result.runId, config.output.report, rows, config.output.reportImages,
+    config.output.fullSizeImages);
+  const run = readRun(db, result.runId)!;
   const files = { json: parsed.jsonPath, summary: parsed.summaryPath };
-  await writeResults(readRun(db, result.runId)!, rows, files, config.output.report, images);
+  await writeResults(run, rows, files, config.output.report, images);
+  if (parsed.failuresReportPath) await writeFailuresReport(run, rows, parsed.failuresReportPath);
   const code = exitCodeFor(rows, config.diff);
   // Make freezing explicit: say whether prod was captured now or reused.
   if (result.materialized) {
@@ -119,7 +122,8 @@ async function runWithDb(parsed: ParsedCli, config: ResolvedConfig, db: Database
   } else {
     console.log(`Reused prod baseline from ${result.createdAt}. Refresh with \`momus snapshot\`.`);
   }
-  console.log(resultLine(writtenFiles(config.output.report, files), result.runId, rows, code));
+  console.log(resultLine(writtenFiles([config.output.report, files.json, files.summary, parsed.failuresReportPath]),
+    result.runId, rows, code));
   return code;
 }
 

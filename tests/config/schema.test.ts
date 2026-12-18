@@ -296,3 +296,10 @@ test("retries is an integer from 0 to 10", () => {
 test("output.reportImages defaults to embed", () => {
   expect(ConfigSchema.parse({ dev: "https://d.com", prod: "https://p.com" }).output.reportImages).toBe("embed");
 });
+
+test("output.fullSizeImages defaults to all and takes only all or failures", () => {
+  const base = { dev: "https://d.com", prod: "https://p.com" };
+  expect(ConfigSchema.parse(base).output.fullSizeImages).toBe("all");
+  expect(ConfigSchema.parse({ ...base, output: { fullSizeImages: "failures" } }).output.fullSizeImages).toBe("failures");
+  expect(ConfigSchema.safeParse({ ...base, output: { fullSizeImages: "none" } }).success).toBe(false);
+});

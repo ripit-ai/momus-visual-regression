@@ -185,11 +185,11 @@ src/
 │   ├── template.ts     # renderReport(rows, meta, gate, { images }) → HTML string (pure)
 │   ├── styles.ts       # the inline stylesheet; comparison modes are CSS layouts
 │   ├── client.ts       # the inline script: modes, zoom, keys, filters, grouping
-│   ├── images.ts       # embed | link | thumbnails → an ImageSource; writes linked files
+│   ├── images.ts       # embed | link | thumbnails → an ImageSource; writes linked files; failures report's inline images
 │   ├── results.ts      # --json document: Zod schema (the contract) + buildResults (pure)
 │   ├── markdown.ts     # --summary Markdown, rendered from the --json document (pure)
-│   ├── thumbnail.ts    # WebP previews via Bun.Image (display only)
-│   └── report.ts       # read DB → write file
+│   ├── thumbnail.ts    # WebP previews via Bun.Image, narrowed to fit WebP's limit (display only)
+│   └── report.ts       # read DB → write the report, and the --failures-report page
 ├── glob.ts             # matchPath(path, pattern) — one predicate for all globs
 ├── version.ts          # MOMUS_VERSION from package.json, recorded on every run
 └── types.ts            # Job, CaptureResult, ComparisonRecord, …
@@ -253,7 +253,7 @@ built-in defaults**.
 | `concurrency` | `screenshots` (the `--concurrency` flag maps here) and `diffWorkers` (config only). |
 | `scenarios` | Targets with `steps` and an optional `capture.element` / `viewports`. Gated per target ([ADR-0029](adr/0029-scenarios-and-step-order.md)). |
 | `setup` | One login per side: shared or `{ dev, prod }`, each `steps` or `storageState`. Prod's is gated, redacted ([ADR-0030](adr/0030-setup-per-side.md)). |
-| `output` | `report` path, `db` path, `keepRuns` (default 5; 0 = unlimited), `reportImages` (`embed` \| `link` \| `thumbnails`, default `embed`; `--report-images`). One DB per site is the intended shape. |
+| `output` | `report` path, `db` path, `keepRuns` (default 5; 0 = unlimited), `reportImages` (`embed` \| `link` \| `thumbnails`, default `embed`; `--report-images`), `fullSizeImages` (`all` \| `failures`, default `all`). One DB per site is the intended shape. |
 
 ### Discovery order
 
