@@ -30,8 +30,11 @@ export const CLIENT_SCRIPT = `
   function toggleZoom(item) {
     var v = item.querySelector('.viewer');
     if (!v) return;
+    // No full-size images to show (a preview-only row): z does nothing, as the button.
+    var btn = v.querySelector('[data-action="zoom"]');
+    if (btn.disabled) return;
     var on = v.classList.toggle('zoom');
-    v.querySelector('[data-action="zoom"]').setAttribute('aria-pressed', String(on));
+    btn.setAttribute('aria-pressed', String(on));
     // Thumbnails mode: the original only loads when someone asks for 1:1.
     if (on) v.querySelectorAll('img[data-full]').forEach(function (img) {
       img.src = img.dataset.full;
