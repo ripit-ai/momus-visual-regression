@@ -34,6 +34,10 @@ element whose transform is written in 3D but computes to a flat matrix gets that
 - **Only transforms written in 3D.** The computed style can't tell
   `translateZ(0)` from `translateX(0)`; the CSS Typed OM can (`is2D`). Elements
   that never had the problem aren't touched.
+- **The element's `transition` is switched off with it.** Otherwise a button with
+  a hover transition animates from the old transform to the new one, and still
+  has its layer when the screenshot is taken. `disableAnimations` doesn't
+  prevent that inside shadow roots, where its stylesheet doesn't apply.
 - **Off by default, and gated**
   ([ADR-0010](0010-baseline-compatibility-gate.md)). Text that loses its layer is
   antialiased with the page's, so a few edge pixels change on any page with such
@@ -61,5 +65,10 @@ Considered and not done:
   `--browser` can run one config in any engine.
 - Not reached: pseudo-elements, iframes, closed shadow roots, and layers made
   another way (`will-change: transform`, `backface-visibility: hidden`).
+- Also not reached: an element whose finished animation still holds its
+  transform (`animation-fill-mode: forwards` or `both`, as in the usual "fade in
+  up" effect). The animation outranks the inline style, and Chromium keeps the
+  layer for it. Cancelling it would also drop whatever else it holds, such as
+  the opacity that makes the element visible.
 - With `disableAnimations` off, a transform caught mid-animation is fixed at its
   value at that moment, just before the screenshot.

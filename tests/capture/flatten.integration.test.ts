@@ -94,6 +94,33 @@ maybe("flattenTransforms reaches open shadow roots", async () => {
   });
 });
 
+maybe("flattenTransforms doesn't start the element's own transition", async () => {
+  // The rule's !important must lose too. Long enough to still be running when read.
+  const css = "button{transition:all 60s !important;transform:translateZ(0)}";
+  await withPage(`<style>${css}</style><button>a</button><x-card></x-card>`, async (page) => {
+    await page.evaluate((css) => {
+      document.querySelector("x-card")!.attachShadow({ mode: "open" }).innerHTML = `<style>${css}</style><button>b</button>`;
+    }, css);
+    await flattenTransforms(page);
+    expect(await page.evaluate(() =>
+      [document, document.querySelector("x-card")!.shadowRoot!].map((root) => {
+        const el = root.querySelector("button")!;
+        return [el.getAnimations().length, el.style.transform];
+      }))).toEqual([[0, "matrix(1, 0, 0, 1, 0, 0)"], [0, "matrix(1, 0, 0, 1, 0, 0)"]]);
+  });
+});
+
+maybe("flattenTransforms skips an element that can't have an inline style", async () => {
+  await withPage(`<style>foo, #z{display:block;transform:translateZ(0)}</style>`, async (page) => {
+    await page.evaluate(() => {
+      document.body.append(document.createElementNS("urn:x", "foo"));
+      document.body.insertAdjacentHTML("beforeend", `<div id="z">a</div>`);
+    });
+    await flattenTransforms(page);
+    expect((await read(page)).z!.inline).toBe("matrix(1, 0, 0, 1, 0, 0)"); // the ones after it still are
+  });
+});
+
 // The point of it: no layer of its own, so its text is drawn with the page's.
 // #keep always has a layer; a tree without it was sent before the page was drawn.
 maybe("flattenTransforms takes the element's compositing layer away", async () => {

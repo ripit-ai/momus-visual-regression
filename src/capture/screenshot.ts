@@ -83,6 +83,7 @@ export async function flattenTransforms(page: Page): Promise<void> {
     const collect = (root: Document | ShadowRoot) => {
       root.querySelectorAll<HTMLElement>("*").forEach((el) => {
         if (el.shadowRoot) collect(el.shadowRoot);
+        if (!el.style) return; // an XML element that is neither HTML, SVG nor MathML
         const written = el.computedStyleMap().get("transform");
         if (!(written instanceof CSSTransformValue) || written.is2D) return;
         const matrix = getComputedStyle(el).transform;
@@ -91,7 +92,13 @@ export async function flattenTransforms(page: Page): Promise<void> {
     };
     collect(document);
     // Written after everything is read, so each read isn't a fresh style pass.
-    for (const [el, matrix] of flat) el.style.setProperty("transform", matrix, "important");
+    for (const [el, matrix] of flat) {
+      // Otherwise the element's own transition runs from the old transform to the
+      // new one, and keeps the layer until it ends. disableAnimations doesn't
+      // prevent that: its stylesheet doesn't reach into shadow roots.
+      el.style.setProperty("transition", "none", "important");
+      el.style.setProperty("transform", matrix, "important");
+    }
   });
 }
 

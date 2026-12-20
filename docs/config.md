@@ -262,8 +262,9 @@ the text in it about half a pixel off. With this on, momus rewrites those
 transforms as the 2D ones they compute to, just before the screenshot. Elements
 keep their place and really 3D transforms are left alone, but a few edge pixels
 change on most pages that use them, so it is off by default and turning it on
-means re-capturing the baseline. It has no effect in Firefox, inside iframes, or
-on pseudo-elements ([ADR-0053](adr/0053-flatten-transforms.md)).
+means re-capturing the baseline. It has no effect in Firefox, inside iframes, on
+pseudo-elements, or on an element whose finished entrance animation still holds
+its transform (`animation-fill-mode: forwards` or `both`) ([ADR-0053](adr/0053-flatten-transforms.md)).
 
 **`verify`** stores the regions where two captures of the same prod page
 differed, and outlines them (dashed) in the report. A comparison whose changes
