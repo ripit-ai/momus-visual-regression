@@ -105,6 +105,30 @@ test("--json writes the results document for the rendered run", async () => {
   expect(existsSync(p.out)).toBe(true);
 });
 
+test("--summary writes the Markdown summary, alone or beside --json", async () => {
+  quiet();
+  const log = spyOn(console, "log").mockImplementation(() => {});
+  const p = project();
+  const db = openDb(p.db);
+  const id = startRun(db, { devBaseUrl: "https://d.example.com", prodBaseUrl: "https://p.example.com", configJson: "{}", startedAt: "t" });
+  saveComparison(db, id, { path: "/a", viewport: 375, devUrl: "https://d.example.com/a", prodUrl: "https://p.example.com/a",
+    status: "ok", diffScore: 0.2, failScore: 0.01, passed: false });
+  finishRun(db, id, "complete", "f");
+  db.close();
+  const summary = join(dir, "summary.md"), json = join(dir, "results.json");
+
+  expect(await reportCommand(parseCliArgs(["report", "--config", p.cfg, "--summary", summary]))).toBe(0);
+  const s = await Bun.file(summary).text();
+  expect(s).toStartWith("## momus: ❌ FAIL\n");
+  expect(s).toContain("| fail | /a ([dev](<https://d.example.com/a>), [prod](<https://p.example.com/a>)) | 375 | 20.00% | 1.00% |");
+  expect(existsSync(json)).toBe(false);
+  expect(log).toHaveBeenLastCalledWith(`Wrote ${p.out} and ${summary} for run #${id}.`);
+
+  expect(await reportCommand(parseCliArgs(["report", "--config", p.cfg, "--json", json, "--summary", summary]))).toBe(0);
+  expect((await Bun.file(json).json()).verdict).toBe("FAIL");
+  expect(log).toHaveBeenLastCalledWith(`Wrote ${p.out}, ${json} and ${summary} for run #${id}.`);
+});
+
 test("--json names the linked PNGs, which exist", async () => {
   quiet();
   const p = project();

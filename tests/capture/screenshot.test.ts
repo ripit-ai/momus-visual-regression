@@ -1,6 +1,6 @@
 // tests/capture/screenshot.test.ts
 import { test, expect } from "bun:test";
-import { capture } from "../../src/capture/screenshot";
+import { capture, settleBudget } from "../../src/capture/screenshot";
 
 const STAB = { waitUntil: "load" as const, settleMs: 0, timeoutMs: 1000, disableAnimations: true, mask: [], remove: [] };
 
@@ -121,6 +121,53 @@ test("blockHosts and requestHeaders share one route handler", async () => {
   expect(passed.headers).toEqual({ "user-agent": "test", ...AUTH });
 });
 
+const DRUPAL = { requestHeadersHosts: ["*.drupal.example"] };
+
+test("a requestHeadersHosts host gets requestHeaders", async () => {
+  const handlers: Function[] = [];
+  await capture(fakeRoutingBrowser(handlers), "https://x.example/page", 1280, STAB, false, AUTH, DRUPAL);
+  expect(handlers).toHaveLength(1);
+  const passed = await routeOnce(handlers[0]!, "https://main.drupal.example/files/a.jpg", { accept: "image/*" });
+  expect(passed.headers).toEqual({ accept: "image/*", ...AUTH });
+  // The page's own origin keeps getting them alongside the listed host.
+  expect((await routeOnce(handlers[0]!, "https://x.example/app.js", {})).headers).toEqual(AUTH);
+});
+
+test("an unlisted cross-origin host still doesn't get requestHeaders", async () => {
+  const handlers: Function[] = [];
+  await capture(fakeRoutingBrowser(handlers), "https://x.example/page", 1280, STAB, false, AUTH, DRUPAL);
+  expect(await routeOnce(handlers[0]!, "https://fonts.gstatic.com/f.woff2", {})).toBeUndefined();
+  // *. covers subdomains only, as in blockHosts.
+  expect(await routeOnce(handlers[0]!, "https://drupal.example/a.jpg", {})).toBeUndefined();
+});
+
+test("a listed host doesn't get requestHeaders over HTTP from an HTTPS page", async () => {
+  const handlers: Function[] = [];
+  await capture(fakeRoutingBrowser(handlers), "https://x.example/page", 1280, STAB, false, AUTH, DRUPAL);
+  expect(await routeOnce(handlers[0]!, "http://main.drupal.example/a.jpg", {})).toBeUndefined();
+});
+
+test("a listed host gets requestHeaders over HTTP when the page is HTTP too", async () => {
+  const handlers: Function[] = [];
+  await capture(fakeRoutingBrowser(handlers), "http://localhost:3000/page", 1280, STAB, false, AUTH, DRUPAL);
+  expect((await routeOnce(handlers[0]!, "http://main.drupal.example/a.jpg", {})).headers).toEqual(AUTH);
+  expect((await routeOnce(handlers[0]!, "https://main.drupal.example/a.jpg", {})).headers).toEqual(AUTH);
+});
+
+test("a host both blocked and in requestHeadersHosts is blocked", async () => {
+  const handlers: Function[] = [];
+  await capture(fakeRoutingBrowser(handlers), "https://x.example/page", 1280,
+    { ...STAB, blockHosts: ["main.drupal.example"] }, false, AUTH, DRUPAL);
+  expect(await routeOnce(handlers[0]!, "https://main.drupal.example/a.jpg", {})).toEqual({ aborted: "blockedbyclient" });
+});
+
+test("requestHeadersHosts alone installs no route handler", async () => {
+  // With no headers to send and nothing blocked, the list has nothing to do.
+  const handlers: Function[] = [];
+  await capture(fakeRoutingBrowser(handlers), "https://x.example/page", 1280, STAB, false, {}, DRUPAL);
+  expect(handlers).toHaveLength(0);
+});
+
 test("capture blocks service workers only when hosts are blocked", async () => {
   let opts: any;
   await capture(fakeBrowser((o) => { opts = o; }), "https://x.example", 1280, { ...STAB, blockHosts: ["ads.example"] });
@@ -135,4 +182,15 @@ test("capture emulates the configured reducedMotion and colorScheme", async () =
     { ...STAB, reducedMotion: "reduce", colorScheme: "dark" });
   expect(opts.reducedMotion).toBe("reduce");
   expect(opts.colorScheme).toBe("dark");
+});
+
+test("settleBudget holds back 5 s for the scroll, and never more than half", () => {
+  expect(settleBudget(30000)).toBe(25000);
+  expect(settleBudget(10000)).toBe(5000);
+  expect(settleBudget(3000)).toBe(1500);
+});
+
+test("settleBudget is 0 when the budget is spent, so the wait is skipped", () => {
+  expect(settleBudget(0)).toBe(0);
+  expect(settleBudget(-200)).toBe(0);
 });

@@ -6,6 +6,7 @@ import { rank, renderReport } from "./template";
 import { failuresImages, prepareImages, type FullSizeImages, type ImageSource, type ReportImages } from "./images";
 import { itemClass } from "./summary";
 import { buildResults, type ImageFile } from "./results";
+import { renderSummary } from "./markdown";
 
 /** Render one stored run. The gate comes from the run row, so an old run
  * re-renders with the verdict it had, whatever today's config says. Returns
@@ -42,16 +43,27 @@ export function writtenFiles(files: (string | undefined)[]): string {
   return all.length <= 1 ? (all[0] ?? "") : `${all.slice(0, -1).join(", ")} and ${all[all.length - 1]}`;
 }
 
-/** Write the `--json` results document for a run. `images` is what
- * writeReport returned: a linked PNG is named by its path from the working
- * directory; an embedded one has no file and is named by its hash alone. */
-export async function writeResults(run: RunRow, rows: ComparisonRow[], jsonPath: string,
+/** Where `--json` and `--summary` go; either may be absent. */
+export interface ResultFiles {
+  json?: string;
+  summary?: string;
+}
+
+/** Write the `--json` results document and the `--summary` Markdown for a
+ * run, whichever were asked for. The summary is rendered from the document,
+ * built once for both. `images` is what writeReport returned: a linked PNG
+ * is named by its path from the working directory; an embedded one has no
+ * file and is named by its hash alone. */
+export async function writeResults(run: RunRow, rows: ComparisonRow[], files: ResultFiles,
   reportPath: string, images: ImageSource): Promise<void> {
+  if (!files.json && !files.summary) return;
   const file: ImageFile = (r, side) => {
     const ref = images(r, side);
     const src = ref?.full ?? ref?.src;
     if (!src || src.startsWith("data:")) return undefined;
     return join(dirname(reportPath), decodeURIComponent(src));
   };
-  await Bun.write(jsonPath, JSON.stringify(buildResults(run, rows, file), null, 2) + "\n");
+  const results = buildResults(run, rows, file);
+  if (files.json) await Bun.write(files.json, JSON.stringify(results, null, 2) + "\n");
+  if (files.summary) await Bun.write(files.summary, renderSummary(results, { report: reportPath }));
 }

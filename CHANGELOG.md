@@ -18,13 +18,34 @@ lists a `Deprecated` section, even when it is empty.
 - **`output.fullSizeImages: "failures"`** keeps full-size images only for
   comparisons that didn't pass; the rest get a preview and no 1:1 view. The
   default, `"all"`, changes nothing.
-
 - **`stabilize.blockHosts`** aborts requests to listed hosts (exact, or
   `*.example.com` for subdomains) during setup and capture, so trackers and
   A/B testing scripts can't change what's rendered. It joins the baseline
   compatibility gate; a baseline captured before it blocked nothing, so it
   stays diffable while the list is empty
   ([ADR-0044](docs/adr/0044-block-hosts.md)).
+- **`requestHeadersHosts`** sends `requestHeaders` to listed hosts besides the
+  page's own origin during capture and setup, so assets on a second host
+  behind the same auth proxy (a CMS on its own subdomain, say) load instead of
+  returning the login page. Entries take the same forms as
+  `stabilize.blockHosts`; a host in both is blocked. A listed host gets the
+  headers over HTTPS, or over HTTP only when the page is HTTP. The default,
+  `[]`, keeps headers on the page's own origin as before. Not gated
+  ([ADR-0050](docs/adr/0050-request-headers-hosts.md)).
+- **`--summary FILE`** on `run` and `report` writes a Markdown summary for a CI
+  job's summary page or a pull request comment: the verdict, the counts, and
+  a table of every comparison that fails the run, highest score first, with
+  links to each page on dev and prod. It is rendered from the same document as
+  `--json`, has no images, and fits in a GitHub comment: 50 rows at most, with
+  long text trimmed and credentials in URLs left out. Its layout isn't part of the 1.x contract;
+  scripts should read `--json`
+  ([ADR-0051](docs/adr/0051-markdown-summary.md)).
+- **`stabilize.maxScrollGrowth`** (default `10000`) stops scrolling an
+  infinite-scroll page once it has grown that many px, so it can't use up the
+  machine's memory. `0` means no limit, as before. It joins the baseline
+  compatibility gate; a baseline captured before it matches the default and
+  `0`. A page that used to grow further is captured shorter, and needs
+  re-capturing ([ADR-0055](docs/adr/0055-bounded-scroll.md)).
 - **Images that didn't load are reported.** A capture now records the rendered
   images that failed or were still loading when it was taken (`<img>`, CSS
   backgrounds, video posters), including an image the page swapped for a
@@ -33,6 +54,13 @@ lists a `Deprecated` section, even when it is empty.
   `--json` lists them per side as `unloadedImages`, with a count in
   `summary.unloaded`. It is a warning: statuses, scores and exit codes are
   unchanged ([ADR-0046](docs/adr/0046-unloaded-images-are-a-warning.md)).
+- **`stabilize.flattenTransforms`** draws transforms that are written in 3D but
+  flat, like `translateZ(0)`, in 2D just before the screenshot. Chromium gives
+  such an element its own layer and, when busy, can draw the text in it about
+  half a pixel off, which failed pages where nothing had changed. Off by
+  default: it changes a few edge pixels, so it joins the baseline compatibility
+  gate and turning it on means re-capturing the baseline
+  ([ADR-0053](docs/adr/0053-flatten-transforms.md)).
 
 ### Changed
 
@@ -46,6 +74,17 @@ lists a `Deprecated` section, even when it is empty.
 
 ### Fixed
 
+- **A page whose network never goes idle keeps its lazy images.** The wait for
+  `stabilize.waitUntil` could use up all of `timeoutMs`, and the page was then
+  captured without being scrolled: every lazy image further down was missing,
+  with no warning. One hung request was enough, so it showed up as an
+  occasional false failure. The wait now leaves up to 5 s for the scroll. A
+  baseline captured with such holes needs re-capturing, as does one of an
+  infinite-scroll page whose network never goes idle: it is now scrolled too
+  ([ADR-0052](docs/adr/0052-settle-wait-leaves-room-for-the-scroll.md)).
+- **A page that freezes while it is scrolled no longer hangs the run.** It
+  becomes an error row, and the scroll on a slow page now keeps to its time
+  budget ([ADR-0055](docs/adr/0055-bounded-scroll.md)).
 - **Previews of very tall pages.** WebP stops at 16,383 px a side, so a long
   page at a phone width (375 px wide is never scaled down) had no preview, and
   the report showed the linked original instead, which is missing when the

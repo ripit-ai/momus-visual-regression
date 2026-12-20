@@ -132,6 +132,21 @@ test("stabilize.blockHosts rejects anything but a host name or *.domain", () => 
   }
 });
 
+test("requestHeadersHosts defaults to [] and lower-cases its entries", () => {
+  const d = ConfigSchema.parse({ dev: "https://d.com", prod: "https://p.com" });
+  expect(d.requestHeadersHosts).toEqual([]);
+  const h = ConfigSchema.parse({ dev: "https://d.com", prod: "https://p.com",
+    requestHeadersHosts: ["*.Drupal-Dev.example.com", " assets.example.com "] });
+  expect(h.requestHeadersHosts).toEqual(["*.drupal-dev.example.com", "assets.example.com"]);
+});
+
+test("requestHeadersHosts rejects what blockHosts rejects, naming its own field", () => {
+  for (const bad of ["https://cdn.example.com", "cdn.example.com:8080", "cdn.example.com/js", "ads*", "*", ""]) {
+    expect(() => ConfigSchema.parse({ dev: "https://d.com", prod: "https://p.com", requestHeadersHosts: [bad] }),
+      bad).toThrow("requestHeadersHosts entries are host names");
+  }
+});
+
 test("diff.allowAdded / allowRemoved default to false", () => {
   const c = ConfigSchema.parse({ dev: "https://d.com", prod: "https://p.com" });
   expect(c.diff.allowAdded).toBe(false);
@@ -265,6 +280,12 @@ test("stabilize.clock must be a parseable date", () => {
   expect(r.error!.issues[0]!.message).toBe("stabilize.clock must be an ISO date, e.g. 2026-01-01T00:00:00Z");
 });
 
+test("stabilize.flattenTransforms is off unless set", () => {
+  const base = { dev: "https://dev.example.com", prod: "https://www.example.com" };
+  expect(ConfigSchema.parse(base).stabilize.flattenTransforms).toBe(false);
+  expect(ConfigSchema.parse({ ...base, stabilize: { flattenTransforms: true } }).stabilize.flattenTransforms).toBe(true);
+});
+
 test("retries is an integer from 0 to 10", () => {
   const base = { dev: "https://dev.example.com", prod: "https://www.example.com" };
   expect(ConfigSchema.parse({ ...base, retries: 10 }).retries).toBe(10);
@@ -281,4 +302,11 @@ test("output.fullSizeImages defaults to all and takes only all or failures", () 
   expect(ConfigSchema.parse(base).output.fullSizeImages).toBe("all");
   expect(ConfigSchema.parse({ ...base, output: { fullSizeImages: "failures" } }).output.fullSizeImages).toBe("failures");
   expect(ConfigSchema.safeParse({ ...base, output: { fullSizeImages: "none" } }).success).toBe(false);
+});
+
+test("stabilize.maxScrollGrowth defaults to 10000 and takes 0 for no limit, but nothing negative", () => {
+  const parse = (stabilize: object) => ConfigSchema.parse({ dev: "https://d.com", prod: "https://p.com", stabilize });
+  expect(parse({}).stabilize.maxScrollGrowth).toBe(10000);
+  expect(parse({ maxScrollGrowth: 0 }).stabilize.maxScrollGrowth).toBe(0);
+  expect(() => parse({ maxScrollGrowth: -1 })).toThrow();
 });

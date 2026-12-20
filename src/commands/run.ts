@@ -104,7 +104,7 @@ async function runWithDb(parsed: ParsedCli, config: ResolvedConfig, db: Database
   const images = await writeReport(db, result.runId, config.output.report, rows, config.output.reportImages,
     config.output.fullSizeImages);
   const run = readRun(db, result.runId)!;
-  if (parsed.jsonPath) await writeResults(run, rows, parsed.jsonPath, config.output.report, images);
+  await writeResults(run, rows, { json: parsed.jsonPath, summary: parsed.summaryPath }, config.output.report, images);
   if (parsed.failuresReportPath) await writeFailuresReport(run, rows, parsed.failuresReportPath);
   const code = exitCodeFor(rows, config.diff);
   // Make freezing explicit: say whether prod was captured now or reused.
@@ -121,7 +121,7 @@ async function runWithDb(parsed: ParsedCli, config: ResolvedConfig, db: Database
   } else {
     console.log(`Reused prod baseline from ${result.createdAt}. Refresh with \`momus snapshot\`.`);
   }
-  console.log(resultLine(writtenFiles([config.output.report, parsed.jsonPath, parsed.failuresReportPath]),
+  console.log(resultLine(writtenFiles([config.output.report, parsed.jsonPath, parsed.summaryPath, parsed.failuresReportPath]),
     result.runId, rows, code));
   return code;
 }

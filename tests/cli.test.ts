@@ -81,6 +81,13 @@ test("parses --json on run and report; snapshot rejects it", () => {
   expect(() => parseCliArgs(["snapshot", "--json", "x.json"])).toThrow("unknown flag for snapshot: --json (it is a flag of run, report)");
 });
 
+test("parses --summary on run and report; snapshot rejects it", () => {
+  expect(parseCliArgs(["run", "--summary", "summary.md"]).summaryPath).toBe("summary.md");
+  expect(parseCliArgs(["report", "--summary", "s.md", "--json", "r.json"])).toMatchObject({ summaryPath: "s.md", jsonPath: "r.json" });
+  expect(parseCliArgs(["run"]).summaryPath).toBeUndefined();
+  expect(() => parseCliArgs(["snapshot", "--summary", "x.md"])).toThrow("unknown flag for snapshot: --summary (it is a flag of run, report)");
+});
+
 test("snapshot --snapshot is an error, not a silent no-op", () => {
   expect(() => parseCliArgs(["snapshot", "--snapshot"])).toThrow("unknown flag for snapshot: --snapshot (it is a flag of run)");
   expect(parseCliArgs(["run", "--snapshot"]).forceSnapshot).toBe(true);

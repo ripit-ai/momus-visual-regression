@@ -18,6 +18,8 @@ export interface ParsedCli {
   /** `--json FILE`: also write the results document (RFC-0008). A flag only,
    * like `--commit`: where CI wants it is the job's business, not the site's. */
   jsonPath?: string;
+  /** `--summary FILE`: also write the Markdown summary (RFC-0008, ADR-0051). */
+  summaryPath?: string;
   /** `--failures-report FILE`: also write a one-file report of the
    * comparisons that didn't pass (ADR-0054). A flag only, like `--json`. */
   failuresReportPath?: string;
@@ -45,6 +47,7 @@ const FLAGS = {
   branch: { type: "string", arg: "NAME" },
   pr: { type: "string", arg: "N" },
   json: { type: "string", arg: "FILE" },
+  summary: { type: "string", arg: "FILE" },
   "failures-report": { type: "string", arg: "FILE" },
 } as const satisfies Record<string, { type: "string" | "boolean"; arg?: string }>;
 type Flag = keyof typeof FLAGS;
@@ -53,9 +56,9 @@ type Flag = keyof typeof FLAGS;
  * be silently ignored by a command that doesn't read it (RFC-0009, ADR-0039). */
 export const COMMAND_FLAGS: Record<Command, readonly Flag[]> = {
   run: ["dev", "prod", "out", "config", "concurrency", "max-pages", "crawl", "insecure", "browser", "snapshot",
-    "allow-added", "allow-removed", "report-images", "commit", "branch", "pr", "json", "failures-report"],
+    "allow-added", "allow-removed", "report-images", "commit", "branch", "pr", "json", "summary", "failures-report"],
   snapshot: ["prod", "config", "concurrency", "max-pages", "crawl", "insecure", "browser"],
-  report: ["run", "out", "report-images", "config", "json", "failures-report"],
+  report: ["run", "out", "report-images", "config", "json", "summary", "failures-report"],
   init: [],
   "install-browser": [],
 };
@@ -135,6 +138,7 @@ export function parseCliArgs(argv: string[]): ParsedCli {
     forceSnapshot: values.snapshot as boolean | undefined, runId,
     ci: Object.keys(ci).length ? ci : undefined,
     jsonPath: values.json as string | undefined,
+    summaryPath: values.summary as string | undefined,
     failuresReportPath: values["failures-report"] as string | undefined,
   };
 }

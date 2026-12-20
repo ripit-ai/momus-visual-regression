@@ -42,14 +42,15 @@ export async function reportCommand(parsed: ParsedCli): Promise<number> {
     const rows = readComparisons(db, runId);
     const images = await writeReport(db, runId, config.output.report, rows, config.output.reportImages,
       config.output.fullSizeImages);
-    if (parsed.jsonPath) await writeResults(run, rows, parsed.jsonPath, config.output.report, images);
+    await writeResults(run, rows, { json: parsed.jsonPath, summary: parsed.summaryPath }, config.output.report, images);
     if (parsed.failuresReportPath) await writeFailuresReport(run, rows, parsed.failuresReportPath);
     // Rendering succeeded, so exit 0, but the report says FAIL for a reason
     // the terminal user should hear too.
     if (run.status !== "complete") {
       console.error(`Warning: run #${runId} has status "${run.status}", not "complete"; the report shows FAIL.`);
     }
-    console.log(`Wrote ${writtenFiles([config.output.report, parsed.jsonPath, parsed.failuresReportPath])} for run #${runId}.`);
+    const written = writtenFiles([config.output.report, parsed.jsonPath, parsed.summaryPath, parsed.failuresReportPath]);
+    console.log(`Wrote ${written} for run #${runId}.`);
     return 0;
   } finally {
     db.close();

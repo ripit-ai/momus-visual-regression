@@ -92,6 +92,18 @@ test("a baseline from before blockHosts blocked nothing", () => {
   expect(baselineConflict(cfg({ stabilize: { blockHosts: ["ads.example.com"] } }), old)).toContain("stabilize.blockHosts differs");
 });
 
+test("stabilize.flattenTransforms: an old baseline reads as off; a change conflicts both ways", () => {
+  const on = cfg({ stabilize: { flattenTransforms: true } });
+  const old = snapFrom(cfg());
+  delete (old.stabilize as { flattenTransforms?: boolean }).flattenTransforms;
+  expect(baselineConflict(cfg(), old)).toBeNull();
+  const msg = baselineConflict(on, old)!;
+  expect(msg).toContain("stabilize.flattenTransforms differs: config true vs baseline false");
+  expect(msg).toContain("predates this setting");
+  expect(baselineConflict(cfg(), snapFrom(on))).toContain("stabilize.flattenTransforms differs: config false vs baseline true");
+  expect(baselineConflict(on, snapFrom(on))).toBeNull();
+});
+
 test("a different prod origin → conflict naming both origins and the fix", () => {
   const msg = baselineConflict(cfg({ prod: "https://other.example.com" }), snapFrom(cfg()));
   expect(msg).toContain('prod origin differs: config "https://other.example.com" vs baseline "https://www.example.com"');
@@ -217,4 +229,19 @@ test("a baseline without an engine version, or a run that doesn't know its own, 
   const c = cfg();
   expect(baselineConflict(c, snapFrom(c), "host", "131.0.2")).toBeNull();
   expect(baselineConflict(c, { ...snapFrom(c), engineVersion: "130.0.1" }, "host")).toBeNull();
+});
+
+test("differing stabilize.maxScrollGrowth → conflict naming it", () => {
+  const c = cfg({ stabilize: { maxScrollGrowth: 5000 } });
+  expect(baselineConflict(c, snapFrom(cfg()))).toContain("stabilize.maxScrollGrowth differs: config 5000 vs baseline 10000");
+  expect(baselineConflict(c, snapFrom(c))).toBeNull();
+  expect(baselineConflict(cfg({ stabilize: { maxScrollGrowth: 0 } }), snapFrom(cfg()))).toContain("maxScrollGrowth");
+});
+
+test("a baseline from before maxScrollGrowth matches the default and no limit, and nothing else", () => {
+  const old = snapFrom(cfg());
+  delete (old.stabilize as { maxScrollGrowth?: number }).maxScrollGrowth;
+  expect(baselineConflict(cfg(), old)).toBeNull();
+  expect(baselineConflict(cfg({ stabilize: { maxScrollGrowth: 0 } }), old)).toBeNull();
+  expect(baselineConflict(cfg({ stabilize: { maxScrollGrowth: 5000 } }), old)).toContain("predates this setting");
 });
