@@ -1,5 +1,5 @@
 // src/pipeline/compat.ts
-import type { ResolvedConfig } from "../config/schema";
+import { DEFAULT_MAX_SCROLL_GROWTH, type ResolvedConfig } from "../config/schema";
 import { setupIdentity } from "../config/redact";
 import type { SnapshotMeta } from "../store/db";
 import type { StabilizeOptions } from "../capture/screenshot";
@@ -95,6 +95,16 @@ export function baselineConflict(
   const cb = [...(cs.blockHosts ?? [])].sort(), sb = [...(ss.blockHosts ?? [])].sort();
   if (cb.length !== sb.length || cb.some((h, i) => h !== sb[i])) {
     return `stabilize.blockHosts differs: config ${JSON.stringify(cb)} vs baseline ${JSON.stringify(sb)}`;
+  }
+
+  // A baseline from before maxScrollGrowth had no limit, so no limit matches it
+  // exactly. The default does too: only a page that grew past it was captured
+  // differently, and refusing would cost every 1.x baseline a re-capture for
+  // those few (ADR-0055).
+  const cg = cs.maxScrollGrowth ?? 0, sg = ss.maxScrollGrowth;
+  if (sg === undefined ? cg !== 0 && cg !== DEFAULT_MAX_SCROLL_GROWTH : cg !== sg) {
+    return `stabilize.maxScrollGrowth differs: config ${cg} vs baseline ${sg ?? "unset"}` +
+      (sg === undefined ? " (the baseline predates this setting; re-capture it with `momus run --snapshot` or `momus snapshot`)" : "");
   }
 
   for (const [key, before] of LATER_STABILIZE) {

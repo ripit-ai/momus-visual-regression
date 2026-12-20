@@ -81,3 +81,29 @@ maybe("autoScroll returns the viewport to the top", async () => {
     await browser.close();
   }
 });
+
+maybe("autoScroll keeps to its time on a page that is slow to scroll", async () => {
+  const browser = await launchBrowser();
+  try {
+    const page = await browser.newPage();
+    await page.setContent(`<div style="height:100000px"></div><script>
+      addEventListener("scroll", () => { const t = performance.now(); while (performance.now() - t < 400); })</script>`);
+    const t0 = Date.now();
+    await autoScroll(page, 1000);
+    // Ten 100 ms steps, as it used to count them, would take 5 s here.
+    expect(Date.now() - t0).toBeLessThan(3500);
+  } finally {
+    await browser.close();
+  }
+});
+
+maybe("autoScroll rejects when the page's script never yields", async () => {
+  const browser = await launchBrowser();
+  try {
+    const page = await browser.newPage();
+    await page.setContent(`<div style="height:5000px"></div><script>addEventListener("scroll", () => { for (;;); })</script>`);
+    await expect(autoScroll(page, 300, 0, 700)).rejects.toThrow("stopped responding");
+  } finally {
+    await browser.close();
+  }
+});

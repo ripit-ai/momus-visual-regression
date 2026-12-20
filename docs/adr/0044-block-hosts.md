@@ -1,6 +1,6 @@
 # ADR-0044: `stabilize.blockHosts` aborts requests to listed hosts, and is gated
 
-**Date:** 2026-11-20 · **Status:** Accepted
+**Date:** 2026-11-20 · **Status:** Accepted (header scoping extended to listed hosts by [ADR-0050](0050-request-headers-hosts.md))
 
 ## Context
 

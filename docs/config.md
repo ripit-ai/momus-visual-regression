@@ -82,7 +82,8 @@ because screenshots taken differently aren't comparable
 | `dev` | required | Base URL of the build under test. `--dev`. |
 | `prod` | required | Base URL of the baseline, and the discovery source. Its origin is gated. `--prod`. |
 | `insecure` | `false` | Disable TLS certificate validation for discovery fetches and page loads. `--insecure`. |
-| `requestHeaders` | `{}` | Headers sent on every request, discovery and page loads alike. |
+| `requestHeaders` | `{}` | Headers sent on every discovery fetch, and during capture and setup on requests to the page's own origin and to `requestHeadersHosts`. |
+| `requestHeadersHosts` | `[]` | Hosts besides the page's own that get `requestHeaders` during capture and setup: `"cdn.example.com"`, or `"*.example.com"` for its subdomains. |
 | `browser` | `"chromium"` | Engine for every capture: `"chromium"`, `"firefox"` or `"webkit"`. Gated, and so is the engine's exact version. `--browser`. |
 
 `dev` and `prod` are treated as origins: a path prefix on the base URL is not
@@ -118,6 +119,28 @@ export default defineConfig({
   },
 });
 ```
+
+During capture the headers go to the page's own origin only, not to the
+third parties it loads: custom headers on a cross-origin request trigger a
+CORS preflight that font CDNs and the like reject. When the page loads assets
+from another host behind the same proxy, such as a headless CMS on its own
+subdomain, list that host in **`requestHeadersHosts`**, or its assets get the
+login page:
+
+```ts
+  requestHeaders: { /* as above */ },
+  // The CMS that dev and prod pages load images from, behind the same Access app.
+  requestHeadersHosts: ["*.cms-dev.example.com"],
+```
+
+Entries take the same two forms as `stabilize.blockHosts`: an exact host, or
+`*.` and a domain for its subdomains. A listed host gets the headers over
+HTTPS, or over HTTP only when the page itself is HTTP. List only hosts behind
+the same proxy: each one receives the token, and has to accept the headers on
+every request the page makes to it, fonts and `fetch()` included. A host that
+is also in `stabilize.blockHosts` is blocked. The list isn't gated: changing
+it doesn't force a new baseline
+([ADR-0050](adr/0050-request-headers-hosts.md)).
 
 Pass the values into the container at runtime with `-e`, so they stay out of the
 image and the config file:
@@ -182,7 +205,7 @@ pixels, so all of them are gated.
 | Field | Default | Description |
 | --- | --- | --- |
 | `stabilize` | `{}` | Capture settings. |
-| `stabilize.waitUntil` | `"networkidle"` | Navigation wait: `"load"`, `"domcontentloaded"` or `"networkidle"`. |
+| `stabilize.waitUntil` | `"networkidle"` | Navigation wait: `"load"`, `"domcontentloaded"` or `"networkidle"`. Ends 5 s before `timeoutMs` (or halfway, if that is later) when the page never gets there, so it can still be scrolled. |
 | `stabilize.settleMs` | `500` | Extra delay after load. |
 | `stabilize.timeoutMs` | `15000` | Per-page capture budget, steps included. |
 | `stabilize.disableAnimations` | `true` | Freeze CSS animations and transitions. |
@@ -194,6 +217,7 @@ pixels, so all of them are gated.
 | `stabilize.reducedMotion` | `"reduce"` | Emulate `prefers-reduced-motion`. |
 | `stabilize.colorScheme` | `"light"` | Emulate `prefers-color-scheme`: `"light"`, `"dark"` or `"no-preference"`. |
 | `stabilize.flattenTransforms` | `false` | Draw transforms that are written in 3D but flat, like `translateZ(0)`, in 2D, so the text on them can't shift. Chromium only. |
+| `stabilize.maxScrollGrowth` | `10000` | How many px taller an infinite-scroll page may get while it is scrolled. `0` = no limit. |
 | `stabilize.verify` | `false` | Capture each baseline image twice and mark targets whose changes are only where prod itself moved as unstable. Not gated. |
 
 **`mask`** is for inherently dynamic regions (carousels, ads, timestamps): they
@@ -211,6 +235,15 @@ scheme, port, path or other wildcard. Entries are lower-cased, and their order
 doesn't matter to the gate. Blocking the site's own host fails every capture.
 While any host is blocked, service workers are too: request interception can't
 see a worker's own fetches ([ADR-0044](adr/0044-block-hosts.md)).
+
+**`maxScrollGrowth`** keeps an endless feed from growing until the capture runs
+out of time or memory. Each page is scrolled once to load its lazy content, and
+the scroll stops when the page is this much taller than when it began; the last
+batch can take it a little further. A long page that doesn't grow is still
+scrolled to the bottom. Raise it if a page that adds a lot of content as it
+scrolls is missing images near the end. A baseline from before this setting
+matches the default and `0`
+([ADR-0055](adr/0055-bounded-scroll.md)).
 
 **Repeatable captures.** `waitForImages` skips images hidden with
 `display:none` and is bounded by `timeoutMs`. `clock` makes "posted 3 minutes

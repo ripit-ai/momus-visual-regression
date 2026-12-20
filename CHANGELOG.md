@@ -16,6 +16,28 @@ lists a `Deprecated` section, even when it is empty.
   compatibility gate; a baseline captured before it blocked nothing, so it
   stays diffable while the list is empty
   ([ADR-0044](docs/adr/0044-block-hosts.md)).
+- **`requestHeadersHosts`** sends `requestHeaders` to listed hosts besides the
+  page's own origin during capture and setup, so assets on a second host
+  behind the same auth proxy (a CMS on its own subdomain, say) load instead of
+  returning the login page. Entries take the same forms as
+  `stabilize.blockHosts`; a host in both is blocked. A listed host gets the
+  headers over HTTPS, or over HTTP only when the page is HTTP. The default,
+  `[]`, keeps headers on the page's own origin as before. Not gated
+  ([ADR-0050](docs/adr/0050-request-headers-hosts.md)).
+- **`--summary FILE`** on `run` and `report` writes a Markdown summary for a CI
+  job's summary page or a pull request comment: the verdict, the counts, and
+  a table of every comparison that fails the run, highest score first, with
+  links to each page on dev and prod. It is rendered from the same document as
+  `--json`, has no images, and fits in a GitHub comment: 50 rows at most, with
+  long text trimmed and credentials in URLs left out. Its layout isn't part of the 1.x contract;
+  scripts should read `--json`
+  ([ADR-0051](docs/adr/0051-markdown-summary.md)).
+- **`stabilize.maxScrollGrowth`** (default `10000`) stops scrolling an
+  infinite-scroll page once it has grown that many px, so it can't use up the
+  machine's memory. `0` means no limit, as before. It joins the baseline
+  compatibility gate; a baseline captured before it matches the default and
+  `0`. A page that used to grow further is captured shorter, and needs
+  re-capturing ([ADR-0055](docs/adr/0055-bounded-scroll.md)).
 - **Images that didn't load are reported.** A capture now records the rendered
   images that failed or were still loading when it was taken (`<img>`, CSS
   backgrounds, video posters), including an image the page swapped for a
@@ -41,6 +63,20 @@ lists a `Deprecated` section, even when it is empty.
   unchanged.
 - **DB schema v8.** Opening an older `.sqlite` upgrades it in place; momus 1.1.0
   and earlier can't open it afterwards.
+
+### Fixed
+
+- **A page whose network never goes idle keeps its lazy images.** The wait for
+  `stabilize.waitUntil` could use up all of `timeoutMs`, and the page was then
+  captured without being scrolled: every lazy image further down was missing,
+  with no warning. One hung request was enough, so it showed up as an
+  occasional false failure. The wait now leaves up to 5 s for the scroll. A
+  baseline captured with such holes needs re-capturing, as does one of an
+  infinite-scroll page whose network never goes idle: it is now scrolled too
+  ([ADR-0052](docs/adr/0052-settle-wait-leaves-room-for-the-scroll.md)).
+- **A page that freezes while it is scrolled no longer hangs the run.** It
+  becomes an error row, and the scroll on a slow page now keeps to its time
+  budget ([ADR-0055](docs/adr/0055-bounded-scroll.md)).
 
 ### Security
 

@@ -66,7 +66,8 @@ export async function runSetup(
     const blockHosts = config.stabilize.blockHosts;
     context = await newContext(browser, setupViewport(config), config.insecure, undefined, {}, blockHosts.length > 0);
     const page = await context.newPage();
-    await routeRequests(page, config[side], { headers: config.requestHeaders, blockHosts });
+    await routeRequests(page, config[side],
+      { headers: config.requestHeaders, headerHosts: config.requestHeadersHosts, blockHosts });
     await runSteps(page, setup.steps!, { timeoutMs: config.stabilize.timeoutMs, baseUrl: config[side] });
     return await context.storageState();
   } catch (err) {
