@@ -16,6 +16,14 @@ lists a `Deprecated` section, even when it is empty.
   compatibility gate; a baseline captured before it blocked nothing, so it
   stays diffable while the list is empty
   ([ADR-0044](docs/adr/0044-block-hosts.md)).
+- **`requestHeadersHosts`** sends `requestHeaders` to listed hosts besides the
+  page's own origin during capture and setup, so assets on a second host
+  behind the same auth proxy (a CMS on its own subdomain, say) load instead of
+  returning the login page. Entries take the same forms as
+  `stabilize.blockHosts`; a host in both is blocked. A listed host gets the
+  headers over HTTPS, or over HTTP only when the page is HTTP. The default,
+  `[]`, keeps headers on the page's own origin as before. Not gated
+  ([ADR-0050](docs/adr/0050-request-headers-hosts.md)).
 - **`--summary FILE`** on `run` and `report` writes a Markdown summary for a CI
   job's summary page or a pull request comment: the verdict, the counts, and
   a table of every comparison that fails the run, highest score first, with
