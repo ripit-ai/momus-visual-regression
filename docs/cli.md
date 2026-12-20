@@ -192,7 +192,7 @@ it, and it can be written with or without `--json`. It overwrites `FILE`.
 ```markdown
 ## momus: ❌ FAIL
 
-Run #7 compared [https://dev.example.com](<https://dev.example.com>) against [https://www.example.com](<https://www.example.com>).
+Run 7 compared [https://dev.example.com](<https://dev.example.com>) against [https://www.example.com](<https://www.example.com>).
 
 38 comparisons: 35 passed, 2 failed, 1 errored, 0 unstable, 0 added, 0 removed.
 1 comparison was captured with images that didn't load. Their outcomes are unchanged, but a missing image can look like a change.
@@ -209,11 +209,14 @@ momus 1.2.0 · baseline captured 2026-11-15T03:00:00.000Z · images in momus-rep
 - **The table lists every comparison that fails the run**: failures, highest
   score first, then errors, and added or removed targets unless they're
   allowed. Passing and unstable comparisons are only counted. The table stops
-  at 50 rows and says how many more there are.
+  at 50 rows, or sooner if long URLs would make the file too big for a GitHub
+  comment (65,536 characters), and says how many more there are.
 - **It has no images.** GitHub's summaries don't show `data:` images; the
   links open each page on dev and prod, and the HTML report has the
-  screenshots. Labels and messages are trimmed and escaped, so a summary stays
-  well under GitHub's 1 MiB limit.
+  screenshots.
+- **It is safe to post.** Labels and messages are trimmed and escaped, an
+  `@name` or `#12` in them doesn't mention or link anything, and a
+  `user:password@` in a URL is left out.
 - **It is for people.** Its wording and layout may change in any release, so
   scripts should read `--json` ([stability.md](stability.md)).
 - **When a run exits `2`, there is no summary**, as there is no report or

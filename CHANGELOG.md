@@ -28,8 +28,8 @@ lists a `Deprecated` section, even when it is empty.
   job's summary page or a pull request comment: the verdict, the counts, and
   a table of every comparison that fails the run, highest score first, with
   links to each page on dev and prod. It is rendered from the same document as
-  `--json`, has no images, and stays under GitHub's 1 MiB limit: 50 rows at
-  most, with long text trimmed. Its layout isn't part of the 1.x contract;
+  `--json`, has no images, and fits in a GitHub comment: 50 rows at most, with
+  long text trimmed and credentials in URLs left out. Its layout isn't part of the 1.x contract;
   scripts should read `--json`
   ([ADR-0051](docs/adr/0051-markdown-summary.md)).
 - **Images that didn't load are reported.** A capture now records the rendered

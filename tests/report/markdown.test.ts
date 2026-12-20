@@ -1,6 +1,6 @@
 // tests/report/markdown.test.ts
 import { test, expect } from "bun:test";
-import { renderSummary, SUMMARY_MAX_ROWS } from "../../src/report/markdown";
+import { renderSummary, SUMMARY_MAX_BYTES, SUMMARY_MAX_ROWS } from "../../src/report/markdown";
 import { buildResults } from "../../src/report/results";
 import type { RunRow } from "../../src/store/db";
 import type { ComparisonRecord } from "../../src/types";
@@ -33,7 +33,7 @@ const tableRows = (s: string) => s.split("\n").filter((l) => l.startsWith("| ") 
 test("a passing run: verdict, counts, no table, and the footer", () => {
   const s = md([page("/"), page("/about")]);
   expect(s).toStartWith("## momus: ✅ PASS\n");
-  expect(s).toContain("Run #7 compared [https://dev.example.com](<https://dev.example.com>) against " +
+  expect(s).toContain("Run 7 compared [https://dev.example.com](<https://dev.example.com>) against " +
     "[https://www.example.com](<https://www.example.com>).");
   expect(s).toContain("2 comparisons: 2 passed, 0 failed, 0 errored, 0 unstable, 0 added, 0 removed.");
   expect(s).toContain("Nothing fails the run.");
@@ -114,6 +114,26 @@ test("a run that didn't complete says so, and fails", () => {
   const s = md([page("/")], { status: "failed" });
   expect(s).toStartWith("## momus: ❌ FAIL\n");
   expect(s).toContain(`The run's status is "failed", not "complete", so it fails whatever the comparisons show.`);
+  expect(s).not.toContain("Nothing fails the run.");
+});
+
+test("text GitHub would turn into a mention, reference or link is broken up", () => {
+  const z = "\u200b";
+  const row = tableRows(md([errored("/@alice", "see @org/team #12 GH-34 https://x.example/y www.example.com")]))[0]!;
+  expect(row).toContain(`| /@${z}alice ([dev](<https://dev.example.com/@alice>)`);
+  expect(row).toContain(`see @${z}org/team #${z}12 GH-${z}34 https:${z}//x.example/y www${z}.example.com`);
+});
+
+test("credentials in a URL are dropped, linked or not, and before the trim", () => {
+  const s = md([
+    { ...errored("/a", "net::ERR_FAILED at https://u:p%40ss@dev.example.com/a"), devUrl: "https://u:p%40ss@dev.example.com/a" },
+    errored("/b", `${"x".repeat(180)} https://u:p%40ss${"s".repeat(40)}@dev.example.com/b`),
+  ], { devBaseUrl: "https://u:p%40ss@dev.example.com" });
+  expect(s).toContain("compared [https://dev.example.com](<https://dev.example.com>)");
+  expect(s).toContain("[dev](<https://dev.example.com/a>)");
+  expect(s).not.toContain("u:p");
+  // An @ in a path isn't a credential.
+  expect(md([fail("/@alice", 0.1)])).toContain("(<https://dev.example.com/@alice>)");
 });
 
 test("a run from before baselines were recorded says the capture time is unknown", () => {
@@ -122,10 +142,22 @@ test("a run from before baselines were recorded says the capture time is unknown
   expect(s).toMatch(/^momus \S+ · /m); // falls back to the writing momus's version
 });
 
-test("500 failing comparisons with long text stay well under GitHub's 1 MiB", () => {
+test("long URLs stop the table early, so the file still fits in a GitHub comment", () => {
+  // Non-ASCII, so bytes and characters differ.
+  const rows = Array.from({ length: 50 }, (_, i) => fail(`/é${"a".repeat(700)}${i}`, 0.5));
+  const s = md(rows);
+  expect(new TextEncoder().encode(s).length).toBeLessThanOrEqual(SUMMARY_MAX_BYTES);
+  const shown = tableRows(s).length;
+  expect(shown).toBeGreaterThan(20);
+  expect(shown).toBeLessThan(50);
+  expect(s).toContain(`…and ${50 - shown} more comparisons that fail the run, in the report.`);
+  expect(s).toEndWith("images in momus-report.html\n");
+});
+
+test("500 failing comparisons with long text stay under the size limit", () => {
   const long = "y".repeat(3000);
   const rows = Array.from({ length: 500 }, (_, i) =>
     i % 2 ? errored(`/${long}/${i}`, long) : { ...fail(`/${long}/${i}`, 0.5), label: long });
   const bytes = new TextEncoder().encode(md(rows)).length;
-  expect(bytes).toBeLessThan(1024 * 1024 / 4);
+  expect(bytes).toBeLessThanOrEqual(SUMMARY_MAX_BYTES);
 });

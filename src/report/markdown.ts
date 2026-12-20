@@ -4,26 +4,49 @@ import type { Results } from "./results";
 /** Rows in the table; the rest are counted in a line under it. GitHub caps a
  * step summary at 1 MiB, and a reader stops well before 50 rows anyway. */
 export const SUMMARY_MAX_ROWS = 50;
-// With these, a row is at most a few KiB, so 50 rows stay far below 1 MiB
-// whatever the input: labels and errors are trimmed, and a URL too long to
-// be a page isn't linked.
+/** The table stops before the file passes this many UTF-8 bytes: GitHub rejects
+ * a comment over 65,536 characters, a far lower limit than a step summary's,
+ * and whoever posts the file may add a line or two of their own. */
+export const SUMMARY_MAX_BYTES = 60_000;
+// With these, one row is at most a few KiB, so the byte limit always leaves
+// room for some: labels and errors are trimmed, and a URL too long to be a
+// page isn't linked.
 const MAX_TEXT = 200;
 const MAX_URL = 2048;
 
 type Comparison = Results["comparisons"][number];
 
+const bytes = (s: string) => Buffer.byteLength(s, "utf8");
+
+/** Drop `user:password@` from every http(s) URL in `s`. The summary is made
+ * to be posted, and a base URL may carry a preview site's basic auth, which
+ * Playwright then repeats in its error messages. */
+function withoutCredentials(s: string): string {
+  return s.replace(/(https?:\/\/)[^\s/?#\\]*@/gi, "$1");
+}
+
 /** Markdown-escape `s` for a table cell: one line, no character that could
- * start a link, emphasis, HTML or a new cell. */
-function text(s: string, max = MAX_TEXT): string {
-  const line = s.replace(/\s+/g, " ").trim();
-  const cut = line.length > max ? `${line.slice(0, max - 1)}…` : line;
+ * start a link, emphasis, HTML or a new cell. Credentials go before the trim,
+ * which could otherwise cut a URL before the `@` that marks them. */
+function escaped(s: string): string {
+  const line = withoutCredentials(s).replace(/\s+/g, " ").trim();
+  const cut = line.length > MAX_TEXT ? `${line.slice(0, MAX_TEXT - 1)}…` : line;
   return cut.replace(/[\\`*_~[\]<>|&]/g, (c) => `\\${c}`);
+}
+
+/** `escaped`, for text outside a link. GitHub also turns a plain `@name`,
+ * `#12`, `GH-12` or URL into a link, and in a comment the first notifies
+ * someone. It does so after Markdown escapes are resolved, so a backslash or
+ * an entity doesn't help; a zero-width space does. */
+function text(s: string): string {
+  return escaped(s).replace(/[@#]|\bGH-(?=\d)|\bhttps?:(?=\/\/)|\bwww(?=\.)/gi, "$&\u200b");
 }
 
 /** A link to `url`, or nothing for one that isn't a plain http(s) URL. The
  * angle-bracket destination allows parentheses; the few characters it can't
  * hold, and `|`, which would split the table cell, are percent-encoded. */
-function link(label: string, url: string): string | null {
+function link(label: string, rawUrl: string): string | null {
+  const url = withoutCredentials(rawUrl);
   if (!/^https?:\/\//i.test(url) || url.length > MAX_URL) return null;
   const safe = url.replace(/[<>|\\\s]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0")}`);
   return `[${label}](<${safe}>)`;
@@ -67,16 +90,17 @@ export interface SummaryOptions {
 
 /** The `--summary` Markdown for one run (RFC-0008, ADR-0051): verdict,
  * counts, and the comparisons that fail the run, sized and escaped for
- * GitHub's step summary. Pure, and built from the `--json` document, so the
- * two can't disagree. For people: no image (GitHub won't render a `data:`
- * one) and no stability promise; tools read `--json`. */
+ * GitHub's step summary or a comment. Pure, and built from the `--json`
+ * document, so the two can't disagree. For people: no image (GitHub won't
+ * render a `data:` one) and no stability promise; tools read `--json`. */
 export function renderSummary(results: Results, opts: SummaryOptions = {}): string {
   const { summary: s, run } = results;
   const lines: string[] = [];
   lines.push(`## momus: ${results.verdict === "PASS" ? "✅ PASS" : "❌ FAIL"}`, "");
-  const dev = link(text(run.devBaseUrl), run.devBaseUrl) ?? text(run.devBaseUrl);
-  const prod = link(text(run.prodBaseUrl), run.prodBaseUrl) ?? text(run.prodBaseUrl);
-  lines.push(`Run #${run.id} compared ${dev} against ${prod}.`, "");
+  const dev = link(escaped(run.devBaseUrl), run.devBaseUrl) ?? text(run.devBaseUrl);
+  const prod = link(escaped(run.prodBaseUrl), run.prodBaseUrl) ?? text(run.prodBaseUrl);
+  // Not "#7", which GitHub would link to issue 7.
+  lines.push(`Run ${run.id} compared ${dev} against ${prod}.`, "");
   if (run.status !== "complete") {
     lines.push(`The run's status is "${text(run.status)}", not "complete", so it fails whatever the comparisons show.`, "");
   }
@@ -89,22 +113,33 @@ export function renderSummary(results: Results, opts: SummaryOptions = {}): stri
   }
   lines.push("");
 
-  const rows = failing(results);
-  if (rows.length > 0) {
-    lines.push("| Outcome | Page | Viewport | Score | Fail score | Detail |", "| --- | --- | --- | --- | --- | --- |");
-    for (const c of rows.slice(0, SUMMARY_MAX_ROWS)) lines.push(row(c));
-    lines.push("");
-    if (rows.length > SUMMARY_MAX_ROWS) {
-      lines.push(`…and ${plural(rows.length - SUMMARY_MAX_ROWS, "more comparison")} that ` +
-        `${rows.length - SUMMARY_MAX_ROWS === 1 ? "fails" : "fail"} the run, in the report.`, "");
-    }
-  } else if (s.total > 0) {
-    lines.push("Nothing fails the run.", "");
-  }
-
   const footer = [`momus ${text(run.momusVersion ?? results.momusVersion)}`];
   footer.push(results.baseline ? `baseline captured ${text(results.baseline.createdAt)}` : "baseline capture time not recorded");
   if (opts.report) footer.push(`images in ${text(opts.report)}`);
-  lines.push(footer.join(" · "));
+  const end = footer.join(" · ");
+
+  const rows = failing(results);
+  if (rows.length > 0) {
+    lines.push("| Outcome | Page | Viewport | Score | Fail score | Detail |", "| --- | --- | --- | --- | --- | --- |");
+    // 100 bytes cover the "…and N more" line and the blank lines around it.
+    let size = bytes(lines.join("\n")) + bytes(end) + 100;
+    let shown = 0;
+    for (const c of rows.slice(0, SUMMARY_MAX_ROWS)) {
+      const line = row(c);
+      size += bytes(line) + 1;
+      if (size > SUMMARY_MAX_BYTES) break;
+      lines.push(line);
+      shown++;
+    }
+    lines.push("");
+    const more = rows.length - shown;
+    if (more > 0) {
+      lines.push(`…and ${plural(more, "more comparison")} that ${more === 1 ? "fails" : "fail"} the run, in the report.`, "");
+    }
+  } else if (results.verdict === "PASS" && s.total > 0) {
+    lines.push("Nothing fails the run.", "");
+  }
+
+  lines.push(end);
   return lines.join("\n") + "\n";
 }

@@ -12,7 +12,7 @@ artifact to see which pages failed.
 
 GitHub's job summaries render Markdown with two limits that shape the design:
 they don't display `data:` images, and a step's summary over 1 MiB is
-rejected.
+rejected. A pull request comment is limited further, to 65,536 characters.
 
 ## Decision
 
@@ -41,12 +41,17 @@ summary beside the HTML report, with or without `--json`.
   HTML report, where they are.
 - **Bounded size.** At most 50 rows, then a line with the count of the rest.
   Labels and error messages are cut to one line of 200 characters, and a URL
-  over 2,048 characters isn't linked. A row is then a few KiB at most, so the
-  file stays well under 1 MiB whatever the run held.
+  over 2,048 characters isn't linked. The table also stops before the file
+  passes 60,000 bytes, so it fits in a comment however long the URLs are.
 - **Escaped, not trusted.** Labels, messages and URLs come from the site and
   the config. Text is backslash-escaped so it can't open a link, emphasis,
   HTML or a new table cell; URLs are linked only when they are http(s), with
-  the characters that could end the link or the cell percent-encoded.
+  the characters that could end the link or the cell percent-encoded. GitHub
+  also links a plain `@name`, `#12` or URL, and a mention in a comment notifies
+  someone. Escapes don't prevent that, so a zero-width space breaks them up;
+  text copied from the summary carries it.
+- **No credentials.** `user:password@` is removed from every http(s) URL,
+  including those inside error messages, because the file is made to be posted.
 - **Overwrites `FILE`,** like the report and `--json`. Appending to
   `$GITHUB_STEP_SUMMARY` is the workflow's step, which also lets a containerized
   run write into the workspace ([ci.md](../ci.md)).
