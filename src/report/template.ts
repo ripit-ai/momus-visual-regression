@@ -54,18 +54,40 @@ function linkFull(img: string, ref: ImageRef | undefined): string {
   return ref?.full ? `<a href="${esc(ref.full)}" target="_blank" rel="noopener">${img}</a>` : img;
 }
 
+const NO_FULL_SIZE = "This report has only previews of this comparison";
+
+const SIDES = ["dev", "prod", "diff"] as const;
+
+/** Whether the row's images were left out to keep the file small (ADR-0054). */
+function isOmitted(r: ComparisonRecord, images: ImageSource): boolean {
+  return SIDES.some((side) => images(r, side)?.omitted);
+}
+
+const OMITTED_NOTE = `<div class="note">This comparison's images were left out to keep this file small enough to open. ` +
+  "The full report has them.</div>";
+
+/** Whether every side this row shows has a full-size image to zoom to. */
+function hasFullSize(r: ComparisonRecord, images: ImageSource): boolean {
+  return SIDES.every((side) => {
+    const ref = images(r, side);
+    return !ref?.preview || Boolean(ref.full);
+  });
+}
+
 const MODES = [["side", "Side by side"], ["slider", "Slider"], ["onion", "Onion skin"], ["highlight", "Highlight"]] as const;
 
 /** The mode toolbar is per item, but the mode itself is global: the client
  * script keeps every toolbar in step with <main data-mode>. */
-function viewer(r: ComparisonRecord, figures: string): string {
+function viewer(r: ComparisonRecord, figures: string, zoomable: boolean): string {
   const modes = MODES.map(([m, label]) =>
     `<button type="button" data-mode="${m}" aria-pressed="${m === "side"}">${label}</button>`).join("");
+  // A preview with no original behind it would only be blown up, not shown 1:1.
+  const zoom = zoomable ? "" : ` disabled title="${NO_FULL_SIZE}"`;
   const sw = r.width ? ` style="--sw:${r.width}px"` : "";
   return `<div class="viewer" style="--mix:50">
     <div class="modes" role="toolbar" aria-label="Comparison mode">${modes}` +
     `<span class="mix-l">dev</span><input type="range" class="mix" min="0" max="100" value="50" aria-label="dev to prod"><span class="mix-r">prod</span>` +
-    `<button type="button" data-action="zoom" aria-pressed="false">1:1</button></div>
+    `<button type="button" data-action="zoom" aria-pressed="false"${zoom}>1:1</button></div>
     <div class="stage"><div class="triptych"${sw}>${figures}</div></div>
   </div>`;
 }
@@ -94,6 +116,7 @@ function unloadedWarning(r: ComparisonRecord): string {
 
 /** One comparison as a collapsed accordion. */
 function item(r: ComparisonRecord, images: ImageSource): string {
+  const omitted = isOmitted(r, images);
   if (r.status === "error") {
     // A one-sided failure still shows the side that rendered (RFC-0006).
     const sides = [
@@ -102,7 +125,7 @@ function item(r: ComparisonRecord, images: ImageSource): string {
     ].join("");
     return `${opening(r)}
   <summary><span class="badge err">ERROR</span> <span class="path">${name(r)}</span>${vp(r)}</summary>
-  <div class="msg">${esc(r.error ?? "unknown error")}</div>${unloadedWarning(r)}${sides ? `\n  <div class="single">${sides}</div>` : ""}
+  <div class="msg">${esc(r.error ?? "unknown error")}</div>${unloadedWarning(r)}${omitted ? `\n  ${OMITTED_NOTE}` : sides ? `\n  <div class="single">${sides}</div>` : ""}
 </details>`;
   }
   if (r.status === "added" || r.status === "removed") {
@@ -115,7 +138,7 @@ function item(r: ComparisonRecord, images: ImageSource): string {
       : `<div class="msg">${esc(r.error ?? "no image captured")}</div>`;
     return `${opening(r)}
   <summary>${badge} <span class="path">${name(r)}</span>${vp(r)}</summary>${unloadedWarning(r)}
-  <div class="single">${body}</div>
+  ${omitted ? OMITTED_NOTE : `<div class="single">${body}</div>`}
 </details>`;
   }
   const badge = r.status === "unstable" ? `<span class="badge unstable">UNSTABLE</span>`
@@ -135,14 +158,16 @@ function item(r: ComparisonRecord, images: ImageSource): string {
   ].filter(Boolean).map((n) => `\n  <div class="note">${n}</div>`).join("");
   return `${opening(r)}
   <summary>${badge} <span class="path">${name(r)}</span>${vp(r)}${regions}${retries}${unloaded} <span class="score">${score}%</span></summary>${unloadedWarning(r)}${notes}
-  ${viewer(r, figure(images, r, "dev", r.devWidth, r.devHeight) +
-    figure(images, r, "prod", r.prodWidth, r.prodHeight) + figure(images, r, "diff", r.width, r.height))}
+  ${omitted ? OMITTED_NOTE : viewer(r, figure(images, r, "dev", r.devWidth, r.devHeight) +
+    figure(images, r, "prod", r.prodWidth, r.prodHeight) + figure(images, r, "diff", r.width, r.height),
+    hasFullSize(r, images))}
 </details>`;
 }
 
 /** Worst-first ordering: errors, then added/removed/unstable (unreviewed
- * changes, above any diff score, which is at most 1), then highest diffScore. */
-function rank(r: ComparisonRecord): number {
+ * changes, above any diff score, which is at most 1), then highest diffScore.
+ * The failures report hands out full-size images in this order too. */
+export function rank(r: ComparisonRecord): number {
   if (r.status === "error") return Infinity;
   if (r.status === "added" || r.status === "removed" || r.status === "unstable") return 2;
   return r.diffScore ?? 0;
@@ -182,14 +207,37 @@ function changes(s: { added: number; removed: number; unstable: number; unloaded
     (s.unloaded ? ` · ${s.unloaded} with images not loaded` : "");
 }
 
+/** The failures report's own header line: what it leaves out, and which
+ * comparisons ran out of room for full-size images. */
+function scope(records: ComparisonRecord[], shown: ComparisonRecord[], images: ImageSource): string {
+  const passed = records.length - shown.length;
+  const lines = [passed
+    ? `Comparisons that didn't pass. The ${plural(passed, "comparison", "comparisons")} that passed ${passed === 1 ? "is" : "are"} in the full report.`
+    : "Comparisons that didn't pass. None passed."];
+  const omitted = shown.filter((r) => isOmitted(r, images)).length;
+  const previews = shown.filter((r) => !hasFullSize(r, images)).length;
+  if (previews) {
+    lines.push(`${plural(previews, "comparison has", "comparisons have")} previews only, to keep this file small enough to open: ` +
+      "the full report has their full-size images.");
+  }
+  if (omitted) {
+    lines.push(`${plural(omitted, "comparison is", "comparisons are")} listed without images, for the same reason: ` +
+      "the full report has them.");
+  }
+  return lines.map((l) => `<div class="scope">${l}</div>`).join("\n  ");
+}
+
+/** `failuresOnly` renders the comparisons that didn't pass, under a header
+ * that still counts the whole run (ADR-0054). */
 export function renderReport(
   records: ComparisonRecord[],
   meta: { dev: string; prod: string; runId?: number; startedAt?: string; status?: string },
   gate: GateOptions = STRICT_GATE,
-  opts: { images?: ImageSource } = {},
+  opts: { images?: ImageSource; failuresOnly?: boolean } = {},
 ): string {
   const images = opts.images ?? embedImages;
-  const sorted = [...records].sort((a, b) => rank(b) - rank(a));
+  const shown = opts.failuresOnly ? records.filter((r) => itemClass(r) !== "pass") : records;
+  const sorted = [...shown].sort((a, b) => rank(b) - rank(a));
   const s = summarize(records, gate);
   // A run that never completed (failed before comparing, or killed) has rows
   // that are missing or partial; "all passed" would be a lie. No status means
@@ -197,7 +245,11 @@ export function renderReport(
   const incomplete = meta.status !== undefined && meta.status !== "complete";
   if (incomplete) s.verdict = "FAIL";
   const statusLabel = meta.status === "running" ? "incomplete" : meta.status;
-  const items = sorted.map((r) => item(r, images)).join("\n");
+  // An unfinished run has nothing failing to show, but it didn't pass either.
+  const empty = incomplete ? "No comparison failed, but the run didn't complete." : "Every comparison passed.";
+  const items = opts.failuresOnly && sorted.length === 0 && records.length > 0
+    ? `<p class="empty">${empty}</p>`
+    : sorted.map((r) => item(r, images)).join("\n");
   const worst = s.worst
     ? `worst: ${esc(s.worst.path)} @${s.worst.viewport} (${s.worst.pct}%)`
     : "worst: n/a";
@@ -212,7 +264,8 @@ export function renderReport(
   ${meta.runId !== undefined ? `<div class="run">run #${meta.runId}${meta.startedAt ? ` · ${esc(meta.startedAt)}` : ""}${incomplete ? ` · ${esc(statusLabel ?? "")}` : ""}</div>` : ""}
   <div class="counts">${s.total} comparisons · ${s.passed} passed · ${s.failed} failed · ${s.errored} errored${changes(s)}</div>
   <div class="extras">${worst} · viewports: ${s.viewports.join(", ")}</div>
-  ${filters(records, s.viewports)}
+  ${opts.failuresOnly ? scope(records, shown, images) : ""}
+  ${filters(shown, s.viewports)}
 </header>
 <main data-mode="side">${items}</main>
 <script>${CLIENT_SCRIPT}</script>

@@ -309,3 +309,63 @@ test("an error row still shows what the side that rendered was missing", () => {
     prodImage: new Uint8Array([2]), prodUnloadedImages: [{ url: "https://x/a.jpg", state: "failed" }] }], { dev: "d", prod: "p" });
   expect(html).toContain("prod was captured without 1 image: https://x/a.jpg (failed to load).");
 });
+
+const preview = (r: ComparisonRecord) => ({ src: `data:image/webp;base64,${r.path}`, preview: true as const });
+
+test("failuresOnly shows what didn't pass, under a header that counts the whole run", () => {
+  const html = renderReport(rows, { dev: "https://dev", prod: "https://prod" }, undefined, { failuresOnly: true });
+  expect(html).toContain('data-label="/pricing"');
+  expect(html).toContain('data-label="/broken"');
+  expect(html).not.toContain('data-label="/about"');
+  expect(html).toContain("3 comparisons · 1 passed · 1 failed · 1 errored");
+  expect(html).toContain("The 1 comparison that passed is in the full report.");
+  // Filters offer only what is in the file.
+  expect(html).not.toContain('data-status="pass"');
+});
+
+test("failuresOnly with nothing failing says so instead of showing an empty list", () => {
+  const html = renderReport([rows[1]!], { dev: "https://dev", prod: "https://prod" }, undefined, { failuresOnly: true });
+  expect(html).toContain("momus — PASS");
+  expect(html).toContain('<p class="empty">Every comparison passed.</p>');
+  expect(renderReport([rows[1]!], { dev: "d", prod: "p" })).not.toContain("Every comparison passed.");
+});
+
+test("failuresOnly names the comparisons left with previews only", () => {
+  const html = renderReport(rows, { dev: "https://dev", prod: "https://prod" }, undefined,
+    { failuresOnly: true, images: (r) => (r.devImage ? preview(r) : undefined) });
+  expect(html).toContain("1 comparison has previews only");
+});
+
+test("a comparison whose images didn't fit is listed without them, and the header says so", () => {
+  const img = new Uint8Array([1]);
+  const each: ComparisonRecord[] = (["ok", "error", "added", "removed"] as const).map((status) => ({
+    path: `/${status}`, viewport: 1280, devUrl: "d", prodUrl: "p", status, passed: false, diffScore: 0.5,
+    devImage: img, prodImage: img, diffImage: img,
+  }));
+  const html = renderReport(each, { dev: "https://dev", prod: "https://prod" }, undefined,
+    { failuresOnly: true, images: () => ({ src: "", omitted: true }) });
+  expect(html).toContain("4 comparisons are listed without images");
+  expect(html).not.toContain("previews only");
+  for (const r of each) expect(html).toContain(`data-label="${r.path}"`);
+  expect(html.match(/images were left out/g)).toHaveLength(4);
+  expect(html).not.toContain("<img");
+  expect(html).not.toContain('class="viewer"');
+});
+
+test("a row with a preview and no original can't zoom to 1:1", () => {
+  const html = renderReport(rows, { dev: "https://dev", prod: "https://prod" }, undefined, {
+    images: (r) => (r.passed ? preview(r) : { src: "x.png", full: "x-full.png", preview: true }),
+  });
+  const zoom = (label: string) => new RegExp(`data-label="${label}"[\\s\\S]*?<button type="button" data-action="zoom"([^>]*)>`).exec(html)![1]!;
+  expect(zoom("/about")).toContain("disabled");
+  expect(zoom("/pricing")).not.toContain("disabled");
+  // The full report says nothing about scope.
+  expect(html).not.toContain('class="scope"');
+});
+
+test("failuresOnly on a run that didn't complete doesn't claim everything passed", () => {
+  const html = renderReport([rows[1]!], { dev: "d", prod: "p", status: "failed" }, undefined, { failuresOnly: true });
+  expect(html).toContain("momus — FAIL");
+  expect(html).toContain("No comparison failed, but the run didn't complete.");
+  expect(html).not.toContain("Every comparison passed.");
+});

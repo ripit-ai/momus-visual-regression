@@ -46,6 +46,11 @@ const images: ImageSource = (r, side) => {
 const dir = mkdtempSync(join(import.meta.dir, ".tmp-client-"));
 const file = join(dir, "report.html");
 writeFileSync(file, renderReport(ROWS, { dev: "https://dev", prod: "https://prod" }, undefined, { images }));
+// fullSizeImages "failures": the passing row has previews and no originals.
+const previewFile = join(dir, "previews.html");
+writeFileSync(previewFile, renderReport(ROWS.slice(0, 4), { dev: "https://dev", prod: "https://prod" }, undefined, {
+  images: (r, side) => r.passed ? { src: uri(side === "dev" ? red : blue), preview: true } : images(r, side),
+}));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 const visibleLabels = (page: Page) => page.$$eval("main .item:not([hidden])", (els) => els.map((e) => (e as HTMLElement).dataset.label));
@@ -61,9 +66,9 @@ for (const engine of TEST_ENGINES) {
     beforeAll(async () => { if (canLaunch) browser = await launchBrowser(engine); });
     afterAll(async () => { await browser?.close(); });
 
-    async function open(): Promise<Page> {
+    async function open(path = file): Promise<Page> {
       const page = await browser.newPage();
-      await page.goto(pathToFileURL(file).href);
+      await page.goto(pathToFileURL(path).href);
       await page.waitForFunction(() => document.querySelector("main")!.dataset.ready === "1");
       return page;
     }
@@ -109,6 +114,22 @@ for (const engine of TEST_ENGINES) {
       expect(await page.getAttribute(`${FIRST} [data-side="dev"] img`, "src")).toBe(full!);
       expect(await style(page, `${FIRST} .stage`, "overflow-y")).toBe("auto");
       expect(await page.getAttribute(`${FIRST} [data-action="zoom"]`, "aria-pressed")).toBe("true");
+      await page.close();
+    });
+
+    maybe(`[${engine}] a preview-only row ignores 1:1, by click and by key`, async () => {
+      const page = await open(previewFile);
+      const PASS = 'main .item[data-label="/Mixed Case"]';
+      await page.click(`${PASS} > summary`);
+      expect(await page.isDisabled(`${PASS} [data-action="zoom"]`)).toBe(true);
+      await page.click(`${PASS} [data-action="zoom"]`, { force: true });
+      await page.focus(`${PASS} > summary`);
+      await page.keyboard.press("z");
+      expect(await page.$eval(`${PASS} .viewer`, (v) => v.classList.contains("zoom"))).toBe(false);
+      // A failing row in the same file still zooms.
+      await page.click(`${FIRST} > summary`);
+      await page.click(`${FIRST} [data-action="zoom"]`);
+      expect(await page.$eval(`${FIRST} .viewer`, (v) => v.classList.contains("zoom"))).toBe(true);
       await page.close();
     });
 

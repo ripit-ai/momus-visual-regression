@@ -135,3 +135,11 @@ test("--help or -h after any command shows the usage", () => {
   expect(parseCliArgs(["snapshot", "-h"]).command).toBe("help");
   expect(parseCliArgs(["report", "--run", "3", "--help"]).command).toBe("help");
 });
+
+test("parses --failures-report on run and report; snapshot rejects it", () => {
+  expect(parseCliArgs(["run", "--failures-report", "f.html"]).failuresReportPath).toBe("f.html");
+  expect(parseCliArgs(["report", "--failures-report", "f.html"]).failuresReportPath).toBe("f.html");
+  expect(parseCliArgs(["run"]).failuresReportPath).toBeUndefined();
+  expect(() => parseCliArgs(["snapshot", "--failures-report", "f.html"]))
+    .toThrow("unknown flag for snapshot: --failures-report (it is a flag of run, report)");
+});

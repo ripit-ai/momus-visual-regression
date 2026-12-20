@@ -10,7 +10,7 @@ import { openDb, readComparisons, readBaselineImages, readRun } from "../store/d
 import { runFlow, type RunFlowResult } from "../pipeline/run-flow";
 import { captureSeams } from "./capture-seams";
 import { exitCodeFor } from "../pipeline/verdict";
-import { writeReport, writeResults, writtenFiles } from "../report/report";
+import { commandOutputs, outputClash, writeFailuresReport, writeReport, writeResults, writtenFiles } from "../report/report";
 import { hasUnloadedImages, unloadedBaselineWarning } from "../report/summary";
 import type { ResolvedConfig } from "../config/schema";
 import type { ComparisonRecord } from "../types";
@@ -27,6 +27,12 @@ export async function runCommand(parsed: ParsedCli): Promise<number> {
     rendering = renderingMode();
   } catch (err) {
     console.error(`Config error: ${err instanceof Error ? err.message : err}`);
+    return 2;
+  }
+  // Before capturing: a clash found afterwards would have cost the whole run.
+  const clash = outputClash(commandOutputs(parsed, config));
+  if (clash) {
+    console.error(`Output error: ${clash}`);
     return 2;
   }
 
@@ -101,9 +107,11 @@ async function runWithDb(parsed: ParsedCli, config: ResolvedConfig, db: Database
   // Read comparisons once and reuse for both the report and the exit code.
   const rows = readComparisons(db, result.runId);
   // config.diff carries allowAdded/allowRemoved; one gate for report and exit code.
-  const images = await writeReport(db, result.runId, config.output.report, rows, config.output.reportImages);
-  const files = { json: parsed.jsonPath, summary: parsed.summaryPath };
-  await writeResults(readRun(db, result.runId)!, rows, files, config.output.report, images);
+  const images = await writeReport(db, result.runId, config.output.report, rows, config.output.reportImages,
+    config.output.fullSizeImages);
+  const run = readRun(db, result.runId)!;
+  await writeResults(run, rows, { json: parsed.jsonPath, summary: parsed.summaryPath }, config.output.report, images);
+  if (parsed.failuresReportPath) await writeFailuresReport(run, rows, parsed.failuresReportPath);
   const code = exitCodeFor(rows, config.diff);
   // Make freezing explicit: say whether prod was captured now or reused.
   if (result.materialized) {
@@ -119,7 +127,8 @@ async function runWithDb(parsed: ParsedCli, config: ResolvedConfig, db: Database
   } else {
     console.log(`Reused prod baseline from ${result.createdAt}. Refresh with \`momus snapshot\`.`);
   }
-  console.log(resultLine(writtenFiles(config.output.report, files), result.runId, rows, code));
+  console.log(resultLine(writtenFiles([config.output.report, parsed.jsonPath, parsed.summaryPath, parsed.failuresReportPath]),
+    result.runId, rows, code));
   return code;
 }
 

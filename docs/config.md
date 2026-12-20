@@ -383,6 +383,7 @@ pixel changed, the second how many changed pixels fail a page
 | `output.db` | `"momus.sqlite"` | The database: baseline plus run history. One per site. |
 | `output.keepRuns` | `5` | Runs kept in `output.db` (`0` = all). |
 | `output.reportImages` | `"embed"` | `"embed"`, `"link"` or `"thumbnails"`. `--report-images`. |
+| `output.fullSizeImages` | `"all"` | `"all"` or `"failures"`: which comparisons keep full-size images in the report. |
 
 **`keepRuns`**: each run stores its own dev, prod and diff images, so the file
 grows with this number; the oldest runs are pruned and their space reclaimed
@@ -393,7 +394,17 @@ but heavy for a large site. `link` writes the PNGs to `<report name>-images/`
 beside the report. `thumbnails` inlines small WebP previews and links the
 originals, which the 1:1 view loads. With `link` or `thumbnails`, keep the
 directory with the report. Previews are for display only; diffs always use the
-full captures.
+full captures. A preview is at most 16,383 px tall, WebP's limit: a longer page
+(common at a phone width) gets a narrower preview.
+
+**`fullSizeImages`**: `"failures"` keeps full-size images only for comparisons
+that didn't pass (failed, errored, added, removed or unstable). The ones that
+passed get a preview, and no 1:1 view. With `failScore: 0` a passing page's two
+sides are identical, so this mostly drops duplicates: on one site it took the
+report's images from 173 MB to 55 MB. It applies to every `reportImages` mode:
+`embed` inlines previews for passes, `link` and `thumbnails` write no files for
+them. For a one-file page of the failures alone, see
+[`--failures-report`](cli.md#failures-report).
 
 ## Scenarios
 
