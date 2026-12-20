@@ -145,5 +145,5 @@ the Docker publish:
 | `DOCKERHUB_TOKEN` | Docker Hub [access token](https://hub.docker.com/settings/security) with write scope. |
 
 The base image tag in the [`Dockerfile`](Dockerfile) tracks the `playwright`
-version in `bun.lock` (currently `1.61.1`) — **bump both together** on upgrade,
+version in `bun.lock` (currently `1.62.1`) — **bump both together** on upgrade,
 or the baked-in browsers stop matching the driver.

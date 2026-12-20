@@ -8,22 +8,28 @@ lists a `Deprecated` section, even when it is empty.
 
 ## [Unreleased]
 
+### Deprecated
+
+- Nothing.
+
+## [v1.3.0] - 2026-12-20
+
 ### Added
 
 - **`--failures-report FILE`** on `run` and `report` writes a second report
   with only the comparisons that didn't pass, in one HTML file a CI job can
   link and a browser opens as it is. It holds up to 100 MB of images, worst
   comparison first: full size and lossless for the first 75 MB, then previews,
-  then none. The header still counts the whole run ([ADR-0054](docs/adr/0054-failures-report-and-full-size-for-failures.md)).
-- **`output.fullSizeImages: "failures"`** keeps full-size images only for
-  comparisons that didn't pass; the rest get a preview and no 1:1 view. The
-  default, `"all"`, changes nothing.
-- **`stabilize.blockHosts`** aborts requests to listed hosts (exact, or
-  `*.example.com` for subdomains) during setup and capture, so trackers and
-  A/B testing scripts can't change what's rendered. It joins the baseline
-  compatibility gate; a baseline captured before it blocked nothing, so it
-  stays diffable while the list is empty
-  ([ADR-0044](docs/adr/0044-block-hosts.md)).
+  then none. The header still counts the whole run
+  ([ADR-0054](docs/adr/0054-failures-report-and-full-size-for-failures.md)).
+- **`--summary FILE`** on `run` and `report` writes a Markdown summary for a CI
+  job's summary page or a pull request comment: the verdict, the counts, and
+  a table of every comparison that fails the run, highest score first, with
+  links to each page on dev and prod. It is rendered from the same document as
+  `--json`, has no images, and fits in a GitHub comment: 50 rows at most, with
+  long text trimmed and credentials in URLs left out. Its layout isn't part of
+  the 1.x contract; scripts should read `--json`
+  ([ADR-0051](docs/adr/0051-markdown-summary.md)).
 - **`requestHeadersHosts`** sends `requestHeaders` to listed hosts besides the
   page's own origin during capture and setup, so assets on a second host
   behind the same auth proxy (a CMS on its own subdomain, say) load instead of
@@ -32,28 +38,15 @@ lists a `Deprecated` section, even when it is empty.
   headers over HTTPS, or over HTTP only when the page is HTTP. The default,
   `[]`, keeps headers on the page's own origin as before. Not gated
   ([ADR-0050](docs/adr/0050-request-headers-hosts.md)).
-- **`--summary FILE`** on `run` and `report` writes a Markdown summary for a CI
-  job's summary page or a pull request comment: the verdict, the counts, and
-  a table of every comparison that fails the run, highest score first, with
-  links to each page on dev and prod. It is rendered from the same document as
-  `--json`, has no images, and fits in a GitHub comment: 50 rows at most, with
-  long text trimmed and credentials in URLs left out. Its layout isn't part of the 1.x contract;
-  scripts should read `--json`
-  ([ADR-0051](docs/adr/0051-markdown-summary.md)).
+- **`output.fullSizeImages: "failures"`** keeps full-size images only for
+  comparisons that didn't pass; the rest get a preview and no 1:1 view. The
+  default, `"all"`, changes nothing.
 - **`stabilize.maxScrollGrowth`** (default `10000`) stops scrolling an
   infinite-scroll page once it has grown that many px, so it can't use up the
   machine's memory. `0` means no limit, as before. It joins the baseline
   compatibility gate; a baseline captured before it matches the default and
   `0`. A page that used to grow further is captured shorter, and needs
   re-capturing ([ADR-0055](docs/adr/0055-bounded-scroll.md)).
-- **Images that didn't load are reported.** A capture now records the rendered
-  images that failed or were still loading when it was taken (`<img>`, CSS
-  backgrounds, video posters), including an image the page swapped for a
-  placeholder after it failed. The report flags the row and names the images
-  and the side, `run` and `snapshot` say how many captures are affected, and
-  `--json` lists them per side as `unloadedImages`, with a count in
-  `summary.unloaded`. It is a warning: statuses, scores and exit codes are
-  unchanged ([ADR-0046](docs/adr/0046-unloaded-images-are-a-warning.md)).
 - **`stabilize.flattenTransforms`** draws transforms that are written in 3D but
   flat, like `translateZ(0)`, in 2D just before the screenshot. Chromium gives
   such an element its own layer and, when busy, can draw the text in it about
@@ -61,16 +54,6 @@ lists a `Deprecated` section, even when it is empty.
   default: it changes a few edge pixels, so it joins the baseline compatibility
   gate and turning it on means re-capturing the baseline
   ([ADR-0053](docs/adr/0053-flatten-transforms.md)).
-
-### Changed
-
-- **`retries` also applies to the baseline.** While a baseline image has images
-  that didn't load, it is captured again, up to `retries` times, and the
-  capture with the fewest is kept. A config that already sets `retries` will
-  take those extra prod captures at its next snapshot; the default (`0`) is
-  unchanged.
-- **DB schema v8.** Opening an older `.sqlite` upgrades it in place; momus 1.1.0
-  and earlier can't open it afterwards.
 
 ### Fixed
 
@@ -92,6 +75,39 @@ lists a `Deprecated` section, even when it is empty.
   page at a phone width (375 px wide is never scaled down) had no preview, and
   the report showed the linked original instead, which is missing when the
   report is opened on its own. Such a preview is now narrowed until it fits.
+
+### Deprecated
+
+- Nothing.
+
+## [v1.2.0] - 2026-11-26
+
+### Added
+
+- **`stabilize.blockHosts`** aborts requests to listed hosts (exact, or
+  `*.example.com` for subdomains) during setup and capture, so trackers and
+  A/B testing scripts can't change what's rendered. It joins the baseline
+  compatibility gate; a baseline captured before it blocked nothing, so it
+  stays diffable while the list is empty
+  ([ADR-0044](docs/adr/0044-block-hosts.md)).
+- **Images that didn't load are reported.** A capture now records the rendered
+  images that failed or were still loading when it was taken (`<img>`, CSS
+  backgrounds, video posters), including an image the page swapped for a
+  placeholder after it failed. The report flags the row and names the images
+  and the side, `run` and `snapshot` say how many captures are affected, and
+  `--json` lists them per side as `unloadedImages`, with a count in
+  `summary.unloaded`. It is a warning: statuses, scores and exit codes are
+  unchanged ([ADR-0046](docs/adr/0046-unloaded-images-are-a-warning.md)).
+
+### Changed
+
+- **`retries` also applies to the baseline.** While a baseline image has images
+  that didn't load, it is captured again, up to `retries` times, and the
+  capture with the fewest is kept. A config that already sets `retries` will
+  take those extra prod captures at its next snapshot; the default (`0`) is
+  unchanged.
+- **DB schema v8.** Opening an older `.sqlite` upgrades it in place; momus 1.1.0
+  and earlier can't open it afterwards.
 
 ### Security
 
