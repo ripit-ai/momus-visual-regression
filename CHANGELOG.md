@@ -12,6 +12,33 @@ lists a `Deprecated` section, even when it is empty.
 
 - Nothing.
 
+## [v1.3.1] - 2026-12-20
+
+### Security
+
+- **`requestHeaders` no longer follow a redirect to another host.** From
+  v0.9.0 to v1.3.0, a page or asset that redirected to a host outside the
+  page's own origin and `requestHeadersHosts` sent that host the headers, and
+  so any access token in them. Earlier versions sent them to every host.
+  Discovery did the same, and also sent them to a child sitemap on another
+  host. If you use `requestHeaders` and your site redirects to a host you don't
+  control, rotate the token
+  ([GHSA-69f4-f9jg-g6jq](https://github.com/ripit-ai/momus-visual-regression/security/advisories/GHSA-69f4-f9jg-g6jq),
+  [ADR-0056](docs/adr/0056-request-headers-stop-at-redirects.md)).
+
+### Changed
+
+- With `requestHeaders` set, a redirect to a host that doesn't get them is
+  refused. A page becomes an error naming the host, an asset counts as not
+  loaded, and discovery warns and skips the page. If your base URL redirects
+  (`example.com` to `www.example.com`, say), use the final URL. Otherwise add
+  the host to `requestHeadersHosts`, if it may have the token. Sites without
+  `requestHeaders` aren't affected.
+
+### Deprecated
+
+- Nothing.
+
 ## [v1.3.0] - 2026-12-20
 
 ### Added

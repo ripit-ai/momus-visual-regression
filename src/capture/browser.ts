@@ -47,10 +47,24 @@ export function isBrowserInstalled(engine: BrowserEngine = "chromium"): boolean 
   }
 }
 
-export async function launchBrowser(engine: BrowserEngine = "chromium", rendering: Rendering = "host"): Promise<Browser> {
-  return ENGINES[engine].launch(rendering === "pinned" && engine === "chromium"
-    ? { headless: true, args: PINNED_CHROMIUM_ARGS }
-    : { headless: true });
+/** Lets Chromium load from private and loopback addresses as if momus weren't
+ * there. A page that gets `requestHeaders` is answered by momus, so Chromium
+ * takes it for a public one, and its local network check then refuses every
+ * asset an internal site loads from another internal host (ADR-0056). Warn-only
+ * rather than `--disable-features`, which would replace Playwright's own list.
+ * `--enable-features` replaces one too, so its single entry is repeated. */
+export const LOCAL_NETWORK_CHROMIUM_ARG =
+  "--enable-features=CDPScreenshotNewSurface,LocalNetworkAccessChecks:LocalNetworkAccessChecksWarn/true";
+
+/** `answersPages`: momus will answer page requests itself, which it does when
+ * there are `requestHeaders` to send. */
+export async function launchBrowser(engine: BrowserEngine = "chromium", rendering: Rendering = "host",
+  answersPages = false): Promise<Browser> {
+  const args = engine !== "chromium" ? [] : [
+    ...(rendering === "pinned" ? PINNED_CHROMIUM_ARGS : []),
+    ...(answersPages ? [LOCAL_NETWORK_CHROMIUM_ARG] : []),
+  ];
+  return ENGINES[engine].launch(args.length > 0 ? { headless: true, args } : { headless: true });
 }
 
 /** A logged-in session from setup (RFC-0004), held in memory only. */

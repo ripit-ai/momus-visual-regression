@@ -10,7 +10,7 @@ import { launchable } from "../helpers/engines";
 const canLaunch = await launchable("chromium");
 const maybe = canLaunch ? test : test.skip;
 let browser: Awaited<ReturnType<typeof launchBrowser>>;
-beforeAll(async () => { if (canLaunch) browser = await launchBrowser("chromium"); });
+beforeAll(async () => { if (canLaunch) browser = await launchBrowser("chromium", "host", true); });
 afterAll(async () => { await browser?.close(); });
 
 const STAB = { waitUntil: "load" as const, settleMs: 0, timeoutMs: 5000, disableAnimations: true, mask: [], remove: [] };

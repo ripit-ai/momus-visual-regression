@@ -53,8 +53,14 @@ async function routeOnce(handler: Function, url: string, headers: Record<string,
   const route = {
     continue: (arg?: any) => { passed = arg; },
     abort: (code?: string) => { passed = { aborted: code }; },
+    // A request that gets the headers is fetched and answered instead.
+    fetch: async (arg: any) => { passed = arg; return { status: () => 200, headers: () => ({}) }; },
+    fulfill: () => {},
   };
-  const request = { url: () => url, headers: () => headers };
+  const request = {
+    url: () => url, headers: () => headers, method: () => "GET", postDataBuffer: () => null,
+    isNavigationRequest: () => false, resourceType: () => "other",
+  };
   await handler(route, request);
   return passed;
 }
@@ -67,6 +73,8 @@ test("capture sends requestHeaders on same-origin requests", async () => {
   expect(handlers).toHaveLength(1);
   const passed = await routeOnce(handlers[0]!, "https://x.example/style.css", { "user-agent": "test" });
   expect(passed.headers).toEqual({ "user-agent": "test", ...AUTH });
+  // Playwright would repeat the headers on a redirect it followed (ADR-0056).
+  expect(passed.maxRedirects).toBe(0);
 });
 
 test("capture matches origin, not just hostname, when scoping headers", async () => {

@@ -1,6 +1,7 @@
 // src/capture/steps.ts
 import type { Page } from "playwright-core";
 import type { SetupStep } from "../config/schema";
+import { navigate } from "./route";
 
 /** A step failed. `index` is 1-based, as people count steps in a config file.
  * The message never carries a typed value: setup `fill` values are secrets. */
@@ -74,7 +75,7 @@ async function runStep(page: Page, step: SetupStep, { timeoutMs: timeout, baseUr
   if ("evaluate" in step) { await page.evaluate(step.evaluate); return; }
   if (!baseUrl) throw new Error("goto needs a base URL");
   const url = new URL(step.goto, baseUrl).toString();
-  const res = await page.goto(url, { waitUntil: "load", timeout });
+  const res = await navigate(page, url, { waitUntil: "load", timeout });
   // As in capture(): Playwright resolves an HTTP error page instead of throwing.
   if (res && !res.ok()) throw new Error(`HTTP ${res.status()} at ${url}`);
 }

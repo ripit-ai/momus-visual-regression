@@ -1,6 +1,6 @@
 // tests/capture/route.test.ts
 import { test, expect } from "bun:test";
-import { hostMatches } from "../../src/capture/route";
+import { hostMatches } from "../../src/header-scope";
 
 test("an exact entry matches that host only", () => {
   expect(hostMatches("cdn.example.com", ["cdn.example.com"])).toBe(true);

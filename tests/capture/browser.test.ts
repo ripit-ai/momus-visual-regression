@@ -1,6 +1,6 @@
 // tests/capture/browser.test.ts
 import { test, expect, spyOn } from "bun:test";
-import { isBrowserInstalled, newContext, launchBrowser, ENGINES, renderingMode, PINNED_CHROMIUM_ARGS } from "../../src/capture/browser";
+import { isBrowserInstalled, newContext, launchBrowser, ENGINES, renderingMode, PINNED_CHROMIUM_ARGS, LOCAL_NETWORK_CHROMIUM_ARG } from "../../src/capture/browser";
 
 test("isBrowserInstalled returns a boolean", () => {
   // We can't guarantee install state in CI; just assert the contract.
@@ -79,4 +79,23 @@ test("pinned firefox and webkit add no chromium flags", async () => {
   await launchBrowser("firefox", "pinned");
   expect(spy).toHaveBeenLastCalledWith({ headless: true });
   spy.mockRestore();
+});
+
+test("answering pages relaxes Chromium's local network check, in Chromium only", async () => {
+  const chromium = spyOn(ENGINES.chromium, "launch").mockResolvedValue({} as any);
+  const firefox = spyOn(ENGINES.firefox, "launch").mockResolvedValue({} as any);
+  await launchBrowser("chromium", "pinned", true);
+  expect(chromium).toHaveBeenLastCalledWith({ headless: true, args: [...PINNED_CHROMIUM_ARGS, LOCAL_NETWORK_CHROMIUM_ARG] });
+  await launchBrowser("firefox", "host", true);
+  expect(firefox).toHaveBeenLastCalledWith({ headless: true });
+  chromium.mockRestore(); firefox.mockRestore();
+});
+
+test("the flag repeats everything Playwright enables itself", async () => {
+  // Chromium keeps only the last --enable-features, so a Playwright upgrade
+  // that adds one must add it here too.
+  const bundle = await Bun.file(require.resolve("playwright-core/package.json").replace("package.json", "lib/coreBundle.js")).text();
+  const own = [...bundle.matchAll(/"--enable-features=([^"]*)"/g)].flatMap((m) => m[1]!.split(","));
+  expect(own.length).toBeGreaterThan(0);
+  for (const feature of own) expect(LOCAL_NETWORK_CHROMIUM_ARG).toContain(feature);
 });

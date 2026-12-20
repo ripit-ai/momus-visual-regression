@@ -82,8 +82,8 @@ because screenshots taken differently aren't comparable
 | `dev` | required | Base URL of the build under test. `--dev`. |
 | `prod` | required | Base URL of the baseline, and the discovery source. Its origin is gated. `--prod`. |
 | `insecure` | `false` | Disable TLS certificate validation for discovery fetches and page loads. `--insecure`. |
-| `requestHeaders` | `{}` | Headers sent on every discovery fetch, and during capture and setup on requests to the page's own origin and to `requestHeadersHosts`. |
-| `requestHeadersHosts` | `[]` | Hosts besides the page's own that get `requestHeaders` during capture and setup: `"cdn.example.com"`, or `"*.example.com"` for its subdomains. |
+| `requestHeaders` | `{}` | Headers sent to the site's own origin and to `requestHeadersHosts`, in discovery, capture and setup. Redirects to any other host are refused. |
+| `requestHeadersHosts` | `[]` | Hosts besides the page's own that get `requestHeaders`: `"cdn.example.com"`, or `"*.example.com"` for its subdomains. |
 | `browser` | `"chromium"` | Engine for every capture: `"chromium"`, `"firefox"` or `"webkit"`. Gated, and so is the engine's exact version. `--browser`. |
 
 `dev` and `prod` are treated as origins: a path prefix on the base URL is not
@@ -141,6 +141,21 @@ every request the page makes to it, fonts and `fetch()` included. A host that
 is also in `stabilize.blockHosts` is blocked. The list isn't gated: changing
 it doesn't force a new baseline
 ([ADR-0050](adr/0050-request-headers-hosts.md)).
+
+A request that carries the headers follows a redirect only to a URL that gets
+them too, so a token can't end up on a login or storage host. (From an HTTP
+site, the same host over HTTPS counts as its own.) Any other redirect is
+refused: a page becomes an error that names the host, an asset counts as not
+loaded, and discovery warns and skips the page. If the base URL itself
+redirects, for example from `example.com` to `www.example.com`, use the final
+URL as `dev` or `prod`. Otherwise list the host, if it may have the token
+([ADR-0056](adr/0056-request-headers-stop-at-redirects.md)).
+
+With Cloudflare Access, an error naming `<team>.cloudflareaccess.com` means
+Access didn't accept the service token: check its values, and that the
+application has a policy with the **Service Auth** action. Don't list that
+host. With strict service token authentication, Access answers 401 or 403
+instead, and the error is that status.
 
 Pass the values into the container at runtime with `-e`, so they stay out of the
 image and the config file:
