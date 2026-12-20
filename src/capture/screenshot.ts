@@ -25,6 +25,8 @@ export interface StabilizeOptions {
   /** Hosts whose requests are aborted (ADR-0044). Optional for the same
    * reason: a baseline from before it blocked nothing. */
   blockHosts?: string[];
+  /** How many px the scroll may make the page grow; 0 = no limit (ADR-0055). */
+  maxScrollGrowth?: number;
   /** Capture each baseline image twice (snapshot only). Not a capture setting. */
   verify?: boolean;
 }
@@ -61,21 +63,65 @@ export async function removeSelectors(page: Page, selectors: string[]): Promise<
   }, selectors);
 }
 
+/** What the first load wait leaves of the budget for the scroll and the waits
+ * after it. */
+const AFTER_SETTLE_MS = 5000;
+
+/** How long the first load wait may take. A page whose network never goes idle
+ * (long polling, one hung request) spends all it is given; given everything, it
+ * was captured without the scroll, with a hole for every lazy image and nothing
+ * to say so (ADR-0052). At most half is held back, so a short `timeoutMs` still
+ * waits for the page. */
+export function settleBudget(remaining: number): number {
+  return Math.max(0, remaining - Math.min(AFTER_SETTLE_MS, remaining / 2));
+}
+
+/** What the waits between the scroll and the screenshot leave for fonts and
+ * images: on a page that never goes idle they spend all they are given. */
+function imageReserve(remaining: number): number {
+  return Math.min(1000, remaining / 2);
+}
+
+/** How long past its budget a scroll may stay silent before the page counts as
+ * frozen. Generous, because a busy page can hold its main thread for seconds
+ * and still be worth capturing. */
+const FROZEN_AFTER_MS = 10_000;
+
+export interface ScrollResult {
+  /** The page's height when the scroll ended. */
+  height: number;
+  /** How much taller the page got during the scroll. */
+  grown: number;
+  /** True when `maxGrowth` ended the scroll. */
+  limited: boolean;
+}
+
 /** Scroll the page top-to-bottom in steps, pausing so lazy content triggers —
  * IntersectionObserver-based lazy loading only fires when elements enter the
  * viewport, and neither a static load nor a full-page screenshot scrolls — then
- * return to the top. Bounded by `maxMs` so infinite-scroll pages can't hang the
- * capture: counted in ~100 ms steps, not by `Date.now()`, which
- * `stabilize.clock` freezes. `scroll-behavior` is forced to `auto` so a site's
- * smooth-scroll CSS doesn't turn each step into a slow animation. */
-export async function autoScroll(page: Page, maxMs: number): Promise<void> {
-  await page.evaluate(async (budget) => {
+ * return to the top. Two bounds keep an infinite-scroll page in check:
+ * `maxMs`, and `maxGrowth`, how many px taller the page may get before the
+ * scroll stops (0 = no limit), since a screenshot's memory grows with height
+ * (ADR-0055). The time is kept by a timer, not by `Date.now()`, which
+ * `stabilize.clock` freezes, nor by counting steps, which take longer than
+ * planned on a busy page. A page whose script never yields can't run that timer
+ * either, so that one rejects from out here. `scroll-behavior` is forced to
+ * `auto` so a site's smooth-scroll CSS doesn't turn each step into a slow
+ * animation. */
+export async function autoScroll(
+  page: Page, maxMs: number, maxGrowth = 0, frozenAfterMs = FROZEN_AFTER_MS,
+): Promise<ScrollResult> {
+  const scroll = page.evaluate(async ({ maxMs, maxGrowth }) => {
     const doc = document.documentElement;
     const prevBehavior = doc.style.scrollBehavior;
     doc.style.scrollBehavior = "auto";
     const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    const start = doc.scrollHeight;
+    const tooTall = () => maxGrowth > 0 && doc.scrollHeight - start >= maxGrowth;
+    let expired = false;
+    setTimeout(() => { expired = true; }, maxMs);
     let prevY = -1;
-    for (let step = Math.ceil(budget / 100); step > 0; step--) {
+    while (!expired && !tooTall()) {
       window.scrollBy(0, Math.floor(window.innerHeight * 0.8));
       await sleep(100);
       const y = window.scrollY;
@@ -86,9 +132,33 @@ export async function autoScroll(page: Page, maxMs: number): Promise<void> {
         break;
       }
     }
+    const result = { height: doc.scrollHeight, grown: doc.scrollHeight - start, limited: tooTall() };
     window.scrollTo(0, 0);
     doc.style.scrollBehavior = prevBehavior;
-  }, maxMs);
+    return result;
+  }, { maxMs, maxGrowth });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const frozen = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error("the page stopped responding while it was being scrolled")),
+      maxMs + frozenAfterMs);
+  });
+  try {
+    return await Promise.race([scroll, frozen]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Wait for `state`, at most `maxMs`. False when the page didn't get there, or
+ * there was no time to wait: never pass Playwright 0, which means forever. */
+async function reached(page: Page, state: "load" | "networkidle", maxMs: number): Promise<boolean> {
+  if (maxMs <= 0) return false;
+  try {
+    await page.waitForLoadState(state, { timeout: maxMs });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** Wait until every `<img>` has loaded (or failed) and decoded, bounded by
@@ -352,32 +422,26 @@ export async function capture(
     if (response && !response.ok()) {
       return { ok: false, error: `HTTP ${response.status()} at ${url}` };
     }
+    const left = () => deadline - Date.now();
     // Soft settle: if the page loaded but `load`/`networkidle` never settles
     // (long-polling, beacons), capture anyway rather than erroring (spec §7).
-    // Use the REMAINING budget; skip if already exhausted (never pass 0 —
-    // Playwright treats timeout:0 as "no timeout" / wait forever).
-    const remaining = deadline - Date.now();
-    if (opts.waitUntil !== "domcontentloaded" && remaining > 0) {
-      try {
-        await page.waitForLoadState(opts.waitUntil, { timeout: remaining });
-      } catch {
-        // network never went idle within budget — proceed to capture
-      }
-    }
+    // It gets the REMAINING budget, less what the scroll needs.
+    const settled = opts.waitUntil === "domcontentloaded" ||
+      await reached(page, opts.waitUntil, settleBudget(left()));
     // Trigger below-the-fold lazy loading (IntersectionObserver + native
     // loading="lazy") by scrolling through the page, then let the newly
-    // requested resources settle. Bounded by the remaining budget so an
-    // infinite-scroll page can't hang the capture.
-    let budget = deadline - Date.now();
-    if (budget > 0) {
-      await autoScroll(page, budget);
-      budget = deadline - Date.now();
-      if (budget > 0) {
-        try {
-          await page.waitForLoadState("networkidle", { timeout: budget });
-        } catch {
-          // scroll-triggered loads didn't fully idle within budget — capture anyway
-        }
+    // requested resources settle.
+    let idle = true;
+    if (left() > 0) {
+      const maxGrowth = opts.maxScrollGrowth ?? 0;
+      const first = await autoScroll(page, left(), maxGrowth);
+      idle = await reached(page, "networkidle", left() - imageReserve(left()));
+      // The first wait was cut short, so the scroll may have come before the
+      // page's own content: scroll what has arrived since. Not on a page that
+      // settled, where this would change captures that were already complete.
+      if (!settled && !first.limited && left() > 0 &&
+          await page.evaluate(() => document.documentElement.scrollHeight) > first.height) {
+        await autoScroll(page, left() - imageReserve(left()), maxGrowth && maxGrowth - Math.max(0, first.grown));
       }
     }
     const fontBudget = Math.min(5000, Math.max(0, deadline - Date.now()));
@@ -387,7 +451,10 @@ export async function capture(
         page.waitForTimeout(fontBudget),
       ]);
     }
-    if (opts.waitForImages) await waitForImages(page, deadline - Date.now());
+    if (opts.waitForImages) await waitForImages(page, left());
+    // Whatever the fonts and images didn't need goes back to a page that is
+    // still loading, so content that arrives within `timeoutMs` is captured.
+    if (!idle) await reached(page, "networkidle", left());
 
     // Animations off before steps, so a transition a step triggers ends at
     // once; mask and remove after them, so steps can reach anything and

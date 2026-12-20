@@ -218,3 +218,18 @@ test("a baseline without an engine version, or a run that doesn't know its own, 
   expect(baselineConflict(c, snapFrom(c), "host", "131.0.2")).toBeNull();
   expect(baselineConflict(c, { ...snapFrom(c), engineVersion: "130.0.1" }, "host")).toBeNull();
 });
+
+test("differing stabilize.maxScrollGrowth → conflict naming it", () => {
+  const c = cfg({ stabilize: { maxScrollGrowth: 5000 } });
+  expect(baselineConflict(c, snapFrom(cfg()))).toContain("stabilize.maxScrollGrowth differs: config 5000 vs baseline 10000");
+  expect(baselineConflict(c, snapFrom(c))).toBeNull();
+  expect(baselineConflict(cfg({ stabilize: { maxScrollGrowth: 0 } }), snapFrom(cfg()))).toContain("maxScrollGrowth");
+});
+
+test("a baseline from before maxScrollGrowth matches the default and no limit, and nothing else", () => {
+  const old = snapFrom(cfg());
+  delete (old.stabilize as { maxScrollGrowth?: number }).maxScrollGrowth;
+  expect(baselineConflict(cfg(), old)).toBeNull();
+  expect(baselineConflict(cfg({ stabilize: { maxScrollGrowth: 0 } }), old)).toBeNull();
+  expect(baselineConflict(cfg({ stabilize: { maxScrollGrowth: 5000 } }), old)).toContain("predates this setting");
+});

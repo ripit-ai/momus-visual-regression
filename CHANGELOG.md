@@ -32,6 +32,12 @@ lists a `Deprecated` section, even when it is empty.
   long text trimmed and credentials in URLs left out. Its layout isn't part of the 1.x contract;
   scripts should read `--json`
   ([ADR-0051](docs/adr/0051-markdown-summary.md)).
+- **`stabilize.maxScrollGrowth`** (default `10000`) stops scrolling an
+  infinite-scroll page once it has grown that many px, so it can't use up the
+  machine's memory. `0` means no limit, as before. It joins the baseline
+  compatibility gate; a baseline captured before it matches the default and
+  `0`. A page that used to grow further is captured shorter, and needs
+  re-capturing ([ADR-0055](docs/adr/0055-bounded-scroll.md)).
 - **Images that didn't load are reported.** A capture now records the rendered
   images that failed or were still loading when it was taken (`<img>`, CSS
   backgrounds, video posters), including an image the page swapped for a
@@ -50,6 +56,20 @@ lists a `Deprecated` section, even when it is empty.
   unchanged.
 - **DB schema v8.** Opening an older `.sqlite` upgrades it in place; momus 1.1.0
   and earlier can't open it afterwards.
+
+### Fixed
+
+- **A page whose network never goes idle keeps its lazy images.** The wait for
+  `stabilize.waitUntil` could use up all of `timeoutMs`, and the page was then
+  captured without being scrolled: every lazy image further down was missing,
+  with no warning. One hung request was enough, so it showed up as an
+  occasional false failure. The wait now leaves up to 5 s for the scroll. A
+  baseline captured with such holes needs re-capturing, as does one of an
+  infinite-scroll page whose network never goes idle: it is now scrolled too
+  ([ADR-0052](docs/adr/0052-settle-wait-leaves-room-for-the-scroll.md)).
+- **A page that freezes while it is scrolled no longer hangs the run.** It
+  becomes an error row, and the scroll on a slow page now keeps to its time
+  budget ([ADR-0055](docs/adr/0055-bounded-scroll.md)).
 
 ### Security
 

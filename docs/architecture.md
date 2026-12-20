@@ -247,7 +247,7 @@ built-in defaults**.
 | `requestHeadersHosts` | Other hosts that get `requestHeaders` on page loads, e.g. a CMS behind the same proxy. Not gated. |
 | `discovery` | `urlList`, `sitemap`, `maxPages` (0 = unlimited), `crawl` (bool or object, off by default), `include`/`exclude` globs. |
 | `viewports` | Widths; full-page height each. Gated against the baseline. |
-| `stabilize` | `waitUntil`, `settleMs`, `timeoutMs`, `disableAnimations`, `mask`, `remove`, `blockHosts`, `waitForImages`, `clock`, `reducedMotion`, `colorScheme`. Gated against the baseline. `verify` too, but it isn't gated: it changes no pixels. |
+| `stabilize` | `waitUntil`, `settleMs`, `timeoutMs`, `disableAnimations`, `mask`, `remove`, `blockHosts`, `waitForImages`, `clock`, `reducedMotion`, `colorScheme`, `maxScrollGrowth`. Gated against the baseline. `verify` too, but it isn't gated: it changes no pixels. |
 | `retries` | Dev re-captures for a target that fails the gate (0–10, default 0). Not gated. |
 | `diff` | `threshold` (per-pixel sensitivity) and `failScore` (page-level gate) — two different knobs, see [ADR-0004](adr/0004-two-threshold-knobs.md). Plus per-path `overrides`, and `includeAA` (default false: anti-aliasing detection on). |
 | `concurrency` | `screenshots` (the `--concurrency` flag maps here) and `diffWorkers` (config only). |
@@ -283,8 +283,14 @@ message, surfaced in the report as an error card.
   stored ([ADR-0035](adr/0035-change-regions-and-the-pad-band.md)).
 - **One side fails to capture**: the row is `error`, and it keeps the image of
   the side that rendered, so the report can show it.
-- **`networkidle` never settles**: capped by `stabilize.timeoutMs`, then capture
-  anyway.
+- **`networkidle` (or `load`) never settles**: the wait ends up to 5 s before
+  `stabilize.timeoutMs`, so the page is still scrolled and its lazy images
+  load, then capture anyway
+  ([ADR-0052](adr/0052-settle-wait-leaves-room-for-the-scroll.md)).
+- **Infinite scroll**: the scroll stops once the page has grown by
+  `stabilize.maxScrollGrowth`, or when its time is up. A page that stops
+  responding while it is scrolled is an `error` row
+  ([ADR-0055](adr/0055-bounded-scroll.md)).
 - **Browser missing**: checked up front, names the engine, points at
   `momus install-browser`. Never auto-downloads mid-run.
 - **Nothing discovered**: hard error — no sitemap, no urlList, and crawl off
