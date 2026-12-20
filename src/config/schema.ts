@@ -170,6 +170,9 @@ export const ConfigSchema = z.object({
     }).optional(),
     reducedMotion: z.enum(["reduce", "no-preference"]).default("reduce"),
     colorScheme: z.enum(["light", "dark", "no-preference"]).default("light"),
+    // Off by default: it moves edge pixels, so turning it on means
+    // re-capturing the baseline (ADR-0053).
+    flattenTransforms: z.boolean().default(false),
     // How many px taller an infinite-scroll page may get while it is scrolled;
     // 0 = no limit (ADR-0055).
     maxScrollGrowth: z.number().int().nonnegative().default(DEFAULT_MAX_SCROLL_GROWTH),

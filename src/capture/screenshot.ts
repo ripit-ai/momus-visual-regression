@@ -25,6 +25,9 @@ export interface StabilizeOptions {
   /** Hosts whose requests are aborted (ADR-0044). Optional for the same
    * reason: a baseline from before it blocked nothing. */
   blockHosts?: string[];
+  /** Draw "3D but flat" transforms in 2D (ADR-0053). Optional for the same
+   * reason: a baseline from before it was captured without. */
+  flattenTransforms?: boolean;
   /** How many px the scroll may make the page grow; 0 = no limit (ADR-0055). */
   maxScrollGrowth?: number;
   /** Capture each baseline image twice (snapshot only). Not a capture setting. */
@@ -61,6 +64,42 @@ export async function removeSelectors(page: Page, selectors: string[]): Promise<
       }
     }
   }, selectors);
+}
+
+/** Rewrite every transform that is written in 3D but computes to a flat 2D
+ * matrix (`translateZ(0)`, `translate3d(0,0,0)`) as that matrix, inline.
+ * Nothing moves: it is the value the browser already computed. But Chromium
+ * gives an element with a 3D transform its own compositing layer, and draws
+ * the text of a layer that sits at a fraction of a pixel up to about half a
+ * pixel off, or not, depending on how busy it is (ADR-0053). Still a
+ * transform, so the element stays a stacking context and a containing block.
+ *
+ * The computed style alone can't tell `translateZ(0)` from `translateX(0)`;
+ * the CSS Typed OM can. Where that is missing (Firefox), nothing is changed. */
+export async function flattenTransforms(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    if (typeof CSSTransformValue === "undefined") return;
+    const flat: Array<[HTMLElement, string]> = [];
+    const collect = (root: Document | ShadowRoot) => {
+      root.querySelectorAll<HTMLElement>("*").forEach((el) => {
+        if (el.shadowRoot) collect(el.shadowRoot);
+        if (!el.style) return; // an XML element that is neither HTML, SVG nor MathML
+        const written = el.computedStyleMap().get("transform");
+        if (!(written instanceof CSSTransformValue) || written.is2D) return;
+        const matrix = getComputedStyle(el).transform;
+        if (matrix.startsWith("matrix(")) flat.push([el, matrix]); // really 3D is matrix3d(
+      });
+    };
+    collect(document);
+    // Written after everything is read, so each read isn't a fresh style pass.
+    for (const [el, matrix] of flat) {
+      // Otherwise the element's own transition runs from the old transform to the
+      // new one, and keeps the layer until it ends. disableAnimations doesn't
+      // prevent that: its stylesheet doesn't reach into shadow roots.
+      el.style.setProperty("transition", "none", "important");
+      el.style.setProperty("transform", matrix, "important");
+    }
+  });
 }
 
 /** What the first load wait leaves of the budget for the scroll and the waits
@@ -465,6 +504,8 @@ export async function capture(
     if (mask) await page.addStyleTag({ content: mask });
     await removeSelectors(page, opts.remove);
     if (opts.settleMs > 0) await page.waitForTimeout(opts.settleMs);
+    // After the settle, so a transform the page set late is included.
+    if (opts.flattenTransforms) await flattenTransforms(page);
     // Last, so it sees the page the screenshot sees: after the settle, and
     // with masked and removed elements already out of the picture.
     const unloaded = async (root?: ElementHandle | null) => {

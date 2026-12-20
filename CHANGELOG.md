@@ -46,6 +46,13 @@ lists a `Deprecated` section, even when it is empty.
   `--json` lists them per side as `unloadedImages`, with a count in
   `summary.unloaded`. It is a warning: statuses, scores and exit codes are
   unchanged ([ADR-0046](docs/adr/0046-unloaded-images-are-a-warning.md)).
+- **`stabilize.flattenTransforms`** draws transforms that are written in 3D but
+  flat, like `translateZ(0)`, in 2D just before the screenshot. Chromium gives
+  such an element its own layer and, when busy, can draw the text in it about
+  half a pixel off, which failed pages where nothing had changed. Off by
+  default: it changes a few edge pixels, so it joins the baseline compatibility
+  gate and turning it on means re-capturing the baseline
+  ([ADR-0053](docs/adr/0053-flatten-transforms.md)).
 
 ### Changed
 

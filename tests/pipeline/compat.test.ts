@@ -92,6 +92,18 @@ test("a baseline from before blockHosts blocked nothing", () => {
   expect(baselineConflict(cfg({ stabilize: { blockHosts: ["ads.example.com"] } }), old)).toContain("stabilize.blockHosts differs");
 });
 
+test("stabilize.flattenTransforms: an old baseline reads as off; a change conflicts both ways", () => {
+  const on = cfg({ stabilize: { flattenTransforms: true } });
+  const old = snapFrom(cfg());
+  delete (old.stabilize as { flattenTransforms?: boolean }).flattenTransforms;
+  expect(baselineConflict(cfg(), old)).toBeNull();
+  const msg = baselineConflict(on, old)!;
+  expect(msg).toContain("stabilize.flattenTransforms differs: config true vs baseline false");
+  expect(msg).toContain("predates this setting");
+  expect(baselineConflict(cfg(), snapFrom(on))).toContain("stabilize.flattenTransforms differs: config false vs baseline true");
+  expect(baselineConflict(on, snapFrom(on))).toBeNull();
+});
+
 test("a different prod origin → conflict naming both origins and the fix", () => {
   const msg = baselineConflict(cfg({ prod: "https://other.example.com" }), snapFrom(cfg()));
   expect(msg).toContain('prod origin differs: config "https://other.example.com" vs baseline "https://www.example.com"');
