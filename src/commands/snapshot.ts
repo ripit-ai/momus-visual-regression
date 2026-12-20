@@ -6,6 +6,7 @@ import { isBrowserInstalled, launchBrowser, renderingMode, type Rendering } from
 import { captureSeams } from "./capture-seams";
 import { discoverPaths } from "../discovery/discover";
 import { makeFetcher } from "../discovery/fetcher";
+import { headerScope } from "../header-scope";
 import { openDb, readBaselineImages } from "../store/db";
 import { unloadedBaselineWarning } from "../report/summary";
 import { snapshotPipeline } from "../pipeline/snapshot";
@@ -49,10 +50,12 @@ export async function snapshotCommand(parsed: ParsedCli): Promise<number> {
 }
 
 async function snapshotWithDb(config: ResolvedConfig, db: Database, rendering: Rendering): Promise<number> {
-  const browser = await launchBrowser(config.browser, rendering);
+  const browser = await launchBrowser(config.browser, rendering,
+    Object.keys(config.requestHeaders).length > 0);
   const progress = makeProgress();
 
-  const realFetch = makeFetcher(config.insecure, config.requestHeaders);
+  const realFetch = makeFetcher(config.insecure, config.requestHeaders, fetch,
+    headerScope(config.prod, config.requestHeadersHosts));
 
   const seams = captureSeams(browser, config);
   // Only verify diffs during a snapshot; don't spawn workers otherwise.

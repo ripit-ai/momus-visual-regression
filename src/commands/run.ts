@@ -5,6 +5,7 @@ import { loadConfigFile, resolveConfig } from "../config/load";
 import { isBrowserInstalled, launchBrowser, renderingMode, type Rendering } from "../capture/browser";
 import { discoverPaths } from "../discovery/discover";
 import { makeFetcher } from "../discovery/fetcher";
+import { headerScope } from "../header-scope";
 import { DiffPool } from "../diff/pool";
 import { openDb, readComparisons, readBaselineImages, readRun } from "../store/db";
 import { runFlow, type RunFlowResult } from "../pipeline/run-flow";
@@ -60,11 +61,13 @@ export async function runCommand(parsed: ParsedCli): Promise<number> {
 }
 
 async function runWithDb(parsed: ParsedCli, config: ResolvedConfig, db: Database, rendering: Rendering): Promise<number> {
-  const browser = await launchBrowser(config.browser, rendering);
+  const browser = await launchBrowser(config.browser, rendering,
+    Object.keys(config.requestHeaders).length > 0);
   const diffPool = new DiffPool(config.concurrency.diffWorkers);
   const progress = makeProgress();
 
-  const realFetch = makeFetcher(config.insecure, config.requestHeaders);
+  const realFetch = makeFetcher(config.insecure, config.requestHeaders, fetch,
+    headerScope(config.prod, config.requestHeadersHosts));
 
   // Teardown runs in `finally` so both handles always close, even if one close
   // rejects: `browser.close()` must not be skipped when `diffPool.close()` fails.

@@ -2,7 +2,7 @@
 import type { Browser, BrowserContext, ElementHandle, Page, Request } from "playwright-core";
 import { newContext, type StorageState } from "./browser";
 import { runSteps } from "./steps";
-import { routeRequests } from "./route";
+import { navigate, routeRequests } from "./route";
 import { disableAnimationsCss, maskCss } from "./stabilize";
 import { RecipeSchema, type CaptureRecipe } from "../config/schema";
 import type { Recipe } from "../targets/target";
@@ -453,7 +453,7 @@ export async function capture(
     if (opts.clock !== undefined) await page.clock.setFixedTime(new Date(opts.clock));
     // Hard navigation: a genuine load failure (DNS, connection refused, nav
     // timeout) throws here and is recorded as an error (spec §7).
-    const response = await page.goto(url, { waitUntil: "domcontentloaded", timeout: opts.timeoutMs });
+    const response = await navigate(page, url, { waitUntil: "domcontentloaded", timeout: opts.timeoutMs });
     // An HTTP error (404/500/…) does NOT throw in Playwright — it returns a
     // response. Treat a non-2xx as a load failure per spec §7. Note: page.goto
     // can also return null (same-document / about:blank / some cached navs);
