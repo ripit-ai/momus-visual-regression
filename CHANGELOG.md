@@ -12,9 +12,9 @@ lists a `Deprecated` section, even when it is empty.
 
 - **`--failures-report FILE`** on `run` and `report` writes a second report
   with only the comparisons that didn't pass, in one HTML file a CI job can
-  link and a browser opens as it is. Its images are full size and lossless,
-  worst comparison first, up to 100 MB; after that, previews. The header still
-  counts the whole run ([ADR-0054](docs/adr/0054-failures-report-and-full-size-for-failures.md)).
+  link and a browser opens as it is. It holds up to 100 MB of images, worst
+  comparison first: full size and lossless for the first 75 MB, then previews,
+  then none. The header still counts the whole run ([ADR-0054](docs/adr/0054-failures-report-and-full-size-for-failures.md)).
 - **`output.fullSizeImages: "failures"`** keeps full-size images only for
   comparisons that didn't pass; the rest get a preview and no 1:1 view. The
   default, `"all"`, changes nothing.
@@ -85,6 +85,9 @@ lists a `Deprecated` section, even when it is empty.
 - **A page that freezes while it is scrolled no longer hangs the run.** It
   becomes an error row, and the scroll on a slow page now keeps to its time
   budget ([ADR-0055](docs/adr/0055-bounded-scroll.md)).
+- **Two outputs at the same path are an error.** `--json momus-report.html`,
+  say, replaced the report without a word. `run` and `report` now exit `2`
+  before writing anything, naming the two.
 - **Previews of very tall pages.** WebP stops at 16,383 px a side, so a long
   page at a phone width (375 px wide is never scaled down) had no preview, and
   the report showed the linked original instead, which is missing when the

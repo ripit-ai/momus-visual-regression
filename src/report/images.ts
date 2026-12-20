@@ -13,8 +13,9 @@ export type ReportImages = "embed" | "link" | "thumbnails";
 export type FullSizeImages = "all" | "failures";
 export type ImageSide = "dev" | "prod" | "diff";
 /** `full` is the original, linked, when `src` is only a preview. `preview`
- * marks a downscaled `src`: without `full`, there is no 1:1 view. */
-export interface ImageRef { src: string; full?: string; preview?: true }
+ * marks a downscaled `src`: without `full`, there is no 1:1 view. `omitted`
+ * marks an image that exists but didn't fit in the report, and has no `src`. */
+export interface ImageRef { src: string; full?: string; preview?: true; omitted?: true }
 export type ImageSource = (r: ComparisonRecord, side: ImageSide) => ImageRef | undefined;
 
 const SIDES: ImageSide[] = ["dev", "prod", "diff"];
@@ -90,10 +91,17 @@ export async function prepareImages(records: ComparisonRecord[], mode: ReportIma
   return (r, side) => refs.get(r)?.[side];
 }
 
-/** How much image the failures report holds at full size: base64 bytes in the
- * page. Today's 12 failures on a 19-page site take 43 MB; a change that breaks
- * every page would take several times that (ADR-0054). */
-export const FAILURES_FULL_SIZE_BUDGET = 100_000_000;
+/** How much image the failures report holds, in base64 bytes of the page. */
+export interface FailuresLimits {
+  /** What full-size images may take. */
+  fullSize: number;
+  /** What all images may take. The gap is kept for previews. */
+  total: number;
+}
+
+/** 12 failures on a 19-page site take 43 MB at full size; a change that breaks
+ * every page would take many times that (ADR-0054). */
+export const FAILURES_LIMITS: FailuresLimits = { fullSize: 75_000_000, total: 100_000_000 };
 
 /** Lossless, so the 1:1 view shows the capture's own pixels; WebP is a third
  * smaller than PNG on screenshots. A side too large for WebP (16,383 px) stays
@@ -107,38 +115,42 @@ async function losslessUri(b: Uint8Array): Promise<string> {
 }
 
 /** The failures report's images, all inline: one file to open from a link.
- * `records` come worst first, and each gets its full-size images while they
- * fit in `budget`; from the first that doesn't, every row gets previews. So
+ * `records` come worst first. Each gets its full-size images while they fit in
+ * `limits.fullSize`; from the first that doesn't, previews, while those fit in
+ * `limits.total`; and from the first that doesn't, none, marked `omitted`. So
  * the comparisons most worth a 1:1 look have it, and a run where every page
- * changed still makes a page a browser can open (ADR-0054). */
+ * changed still makes a page a browser can open (ADR-0054). Nothing is encoded
+ * past the last cut, which bounds the time as well. */
 export async function failuresImages(records: ComparisonRecord[],
-  budget = FAILURES_FULL_SIZE_BUDGET): Promise<ImageSource> {
+  limits: FailuresLimits = FAILURES_LIMITS): Promise<ImageSource> {
   const refs = new Map<ComparisonRecord, Partial<Record<ImageSide, ImageRef>>>();
+  const stages = [
+    { limit: limits.fullSize, encode: async (b: Uint8Array): Promise<ImageRef> => ({ src: await losslessUri(b) }) },
+    { limit: limits.total, encode: inlinePreview },
+  ];
   let used = 0;
-  let fits = true;
   for (const r of records) {
     const sides = SIDES.filter((side) => bytes(r, side));
-    if (fits) {
-      const srcs = await Promise.all(sides.map((side) => losslessUri(bytes(r, side)!)));
-      const size = srcs.reduce((n, s) => n + s.length, 0);
-      if (used + size <= budget) {
-        used += size;
-        refs.set(r, Object.fromEntries(sides.map((side, i) => [side, { src: srcs[i]! }])));
-        continue;
-      }
-      fits = false;
+    let images: ImageRef[] | undefined;
+    while (stages[0] && !images) {
+      const { limit, encode } = stages[0];
+      const encoded = await Promise.all(sides.map((side) => encode(bytes(r, side)!)));
+      const size = encoded.reduce((n, ref) => n + ref.src.length, 0);
+      if (used + size > limit) { stages.shift(); continue; }
+      used += size;
+      images = encoded;
     }
-    const entry: Partial<Record<ImageSide, ImageRef>> = {};
-    await Promise.all(sides.map(async (side) => {
-      const b = bytes(r, side)!;
-      // A preview that won't decode: the original, as prepareImages does.
-      try {
-        entry[side] = { src: await previewUri(b), preview: true };
-      } catch {
-        entry[side] = { src: dataUri(b) };
-      }
-    }));
-    refs.set(r, entry);
+    refs.set(r, Object.fromEntries(sides.map((side, i) => [side, images?.[i] ?? { src: "", omitted: true }])));
   }
   return (r, side) => refs.get(r)?.[side];
+}
+
+/** A preview, or for an image that won't decode the original, as prepareImages
+ * does. */
+async function inlinePreview(b: Uint8Array): Promise<ImageRef> {
+  try {
+    return { src: await previewUri(b), preview: true };
+  } catch {
+    return { src: dataUri(b) };
+  }
 }

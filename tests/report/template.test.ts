@@ -336,6 +336,22 @@ test("failuresOnly names the comparisons left with previews only", () => {
   expect(html).toContain("1 comparison has previews only");
 });
 
+test("a comparison whose images didn't fit is listed without them, and the header says so", () => {
+  const img = new Uint8Array([1]);
+  const each: ComparisonRecord[] = (["ok", "error", "added", "removed"] as const).map((status) => ({
+    path: `/${status}`, viewport: 1280, devUrl: "d", prodUrl: "p", status, passed: false, diffScore: 0.5,
+    devImage: img, prodImage: img, diffImage: img,
+  }));
+  const html = renderReport(each, { dev: "https://dev", prod: "https://prod" }, undefined,
+    { failuresOnly: true, images: () => ({ src: "", omitted: true }) });
+  expect(html).toContain("4 comparisons are listed without images");
+  expect(html).not.toContain("previews only");
+  for (const r of each) expect(html).toContain(`data-label="${r.path}"`);
+  expect(html.match(/images were left out/g)).toHaveLength(4);
+  expect(html).not.toContain("<img");
+  expect(html).not.toContain('class="viewer"');
+});
+
 test("a row with a preview and no original can't zoom to 1:1", () => {
   const html = renderReport(rows, { dev: "https://dev", prod: "https://prod" }, undefined, {
     images: (r) => (r.passed ? preview(r) : { src: "x.png", full: "x-full.png", preview: true }),

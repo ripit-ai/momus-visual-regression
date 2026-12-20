@@ -173,3 +173,18 @@ test("--failures-report writes the failures page beside the report, and full-siz
   expect(existsSync(join(dir, "r-images", "0002-dev.png"))).toBe(false);
   expect(log).toHaveBeenCalledWith(`Wrote ${p.out} and ${failures} for run #${id}.`);
 });
+
+test("two outputs at one path exit 2, before either is written", async () => {
+  const p = project();
+  seed(p.db, 1);
+  spyOn(console, "log").mockImplementation(() => {});
+  const err = spyOn(console, "error").mockImplementation(() => {});
+  for (const flag of ["--failures-report", "--json", "--summary"]) {
+    expect(await reportCommand(parseCliArgs(["report", "--config", p.cfg, flag, p.out]))).toBe(2);
+    expect(String(err.mock.calls.at(-1)?.[0])).toContain(`output.report (--out) and ${flag} are the same file`);
+  }
+  expect(existsSync(p.out)).toBe(false);
+  // The baseline lives in the DB: losing it to a mistyped flag would be worse.
+  expect(await reportCommand(parseCliArgs(["report", "--config", p.cfg, "--json", p.db]))).toBe(2);
+  expect(await reportCommand(parseCliArgs(["report", "--config", p.cfg]))).toBe(0);
+});

@@ -56,9 +56,19 @@ function linkFull(img: string, ref: ImageRef | undefined): string {
 
 const NO_FULL_SIZE = "This report has only previews of this comparison";
 
+const SIDES = ["dev", "prod", "diff"] as const;
+
+/** Whether the row's images were left out to keep the file small (ADR-0054). */
+function isOmitted(r: ComparisonRecord, images: ImageSource): boolean {
+  return SIDES.some((side) => images(r, side)?.omitted);
+}
+
+const OMITTED_NOTE = `<div class="note">This comparison's images were left out to keep this file small enough to open. ` +
+  "The full report has them.</div>";
+
 /** Whether every side this row shows has a full-size image to zoom to. */
 function hasFullSize(r: ComparisonRecord, images: ImageSource): boolean {
-  return (["dev", "prod", "diff"] as const).every((side) => {
+  return SIDES.every((side) => {
     const ref = images(r, side);
     return !ref?.preview || Boolean(ref.full);
   });
@@ -106,6 +116,7 @@ function unloadedWarning(r: ComparisonRecord): string {
 
 /** One comparison as a collapsed accordion. */
 function item(r: ComparisonRecord, images: ImageSource): string {
+  const omitted = isOmitted(r, images);
   if (r.status === "error") {
     // A one-sided failure still shows the side that rendered (RFC-0006).
     const sides = [
@@ -114,7 +125,7 @@ function item(r: ComparisonRecord, images: ImageSource): string {
     ].join("");
     return `${opening(r)}
   <summary><span class="badge err">ERROR</span> <span class="path">${name(r)}</span>${vp(r)}</summary>
-  <div class="msg">${esc(r.error ?? "unknown error")}</div>${unloadedWarning(r)}${sides ? `\n  <div class="single">${sides}</div>` : ""}
+  <div class="msg">${esc(r.error ?? "unknown error")}</div>${unloadedWarning(r)}${omitted ? `\n  ${OMITTED_NOTE}` : sides ? `\n  <div class="single">${sides}</div>` : ""}
 </details>`;
   }
   if (r.status === "added" || r.status === "removed") {
@@ -127,7 +138,7 @@ function item(r: ComparisonRecord, images: ImageSource): string {
       : `<div class="msg">${esc(r.error ?? "no image captured")}</div>`;
     return `${opening(r)}
   <summary>${badge} <span class="path">${name(r)}</span>${vp(r)}</summary>${unloadedWarning(r)}
-  <div class="single">${body}</div>
+  ${omitted ? OMITTED_NOTE : `<div class="single">${body}</div>`}
 </details>`;
   }
   const badge = r.status === "unstable" ? `<span class="badge unstable">UNSTABLE</span>`
@@ -147,7 +158,7 @@ function item(r: ComparisonRecord, images: ImageSource): string {
   ].filter(Boolean).map((n) => `\n  <div class="note">${n}</div>`).join("");
   return `${opening(r)}
   <summary>${badge} <span class="path">${name(r)}</span>${vp(r)}${regions}${retries}${unloaded} <span class="score">${score}%</span></summary>${unloadedWarning(r)}${notes}
-  ${viewer(r, figure(images, r, "dev", r.devWidth, r.devHeight) +
+  ${omitted ? OMITTED_NOTE : viewer(r, figure(images, r, "dev", r.devWidth, r.devHeight) +
     figure(images, r, "prod", r.prodWidth, r.prodHeight) + figure(images, r, "diff", r.width, r.height),
     hasFullSize(r, images))}
 </details>`;
@@ -203,10 +214,15 @@ function scope(records: ComparisonRecord[], shown: ComparisonRecord[], images: I
   const lines = [passed
     ? `Comparisons that didn't pass. The ${plural(passed, "comparison", "comparisons")} that passed ${passed === 1 ? "is" : "are"} in the full report.`
     : "Comparisons that didn't pass. None passed."];
+  const omitted = shown.filter((r) => isOmitted(r, images)).length;
   const previews = shown.filter((r) => !hasFullSize(r, images)).length;
   if (previews) {
     lines.push(`${plural(previews, "comparison has", "comparisons have")} previews only, to keep this file small enough to open: ` +
       "the full report has their full-size images.");
+  }
+  if (omitted) {
+    lines.push(`${plural(omitted, "comparison is", "comparisons are")} listed without images, for the same reason: ` +
+      "the full report has them.");
   }
   return lines.map((l) => `<div class="scope">${l}</div>`).join("\n  ");
 }

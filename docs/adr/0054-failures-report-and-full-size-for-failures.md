@@ -31,15 +31,24 @@ one HTML file with every image inline, whatever `output.reportImages` says.
   reviewer zooms to 1:1 to see them, so images are lossless WebP, a third
   smaller than PNG on screenshots. A side WebP can't hold stays PNG.
 - **A size budget, worst first.** Images are added in the report's own order
-  (`rank`) while they fit in 100 MB of base64; from the first comparison that
-  doesn't fit, every comparison gets a preview and no 1:1 view. The worst
-  comparisons, the ones most worth a close look, keep their originals, and a
-  run where every page changed still makes a file a browser opens. The header
-  says how many have previews only.
+  (`rank`), at most 100 MB of base64 in all. Full-size images take up to 75 MB;
+  from the first comparison that doesn't fit, every comparison gets a preview
+  and no 1:1 view, until the 100 MB are used; the rest are listed without
+  images. The worst comparisons, the ones most worth a close look, keep their
+  originals, and a run where every page changed still makes a file a browser
+  opens. The header says how many have previews only, and how many no images.
+  Previews have to count: at a phone width, three can take over 1 MB, so a
+  site-wide change would add hundreds of MB of them.
 - **The header counts the whole run.** Verdict, totals and worst comparison
   are the run's, as in the full report, with a line saying how many passed and
   aren't shown, so the page can't be read as the whole run. With nothing to
   show, it says every comparison passed.
+
+**Two outputs at one path are refused** with exit `2`, before anything is
+captured. `--failures-report momus-report.html` would otherwise replace the
+full report it points its reader to. The check covers every file a command
+writes, `output.db` included, since overwriting that loses the baseline. A
+target that isn't a regular file, such as `/dev/null`, is allowed.
 
 **`output.fullSizeImages: "all" | "failures"`**, default `"all"`. With
 `"failures"`, comparisons that passed get a preview only: inline in `embed`,
@@ -63,7 +72,8 @@ previews took 12.7 MB.
   every image at full size.
 - Lossless WebP is slow to encode: about 1.7 s for a 1280 × 8,000 capture,
   about 18 s for those 12 comparisons on a 4-core machine. The budget caps it,
-  since encoding stops at the first comparison that doesn't fit.
+  since full-size encoding stops at the first comparison that doesn't fit, and
+  previews at the first that passes the total.
 - `renderReport` stays pure: the failures report is `failuresOnly` plus an
   `ImageSource`, and `ImageRef.preview` tells it which rows can't zoom.
 - `--json` is unchanged: a passing image that was never written has

@@ -142,9 +142,12 @@ says, so a CI job can link it and a browser opens it as it is.
 - **Images are full size and lossless** (WebP, or PNG for a side WebP can't
   hold), so the 1:1 view shows the capture's own pixels.
 - **Up to 100 MB of images.** Full-size images go to the worst comparisons
-  first. From the first that doesn't fit, comparisons get previews and no 1:1
-  view, and the header says how many. A change that breaks every page still
-  makes a file a browser can open; the full report has every image.
+  first, up to 75 MB. From the first that doesn't fit, comparisons get previews
+  and no 1:1 view, and once the 100 MB are used they are listed without images.
+  The header says how many of each. A change that breaks every page still makes
+  a file a browser can open; the full report has every image.
+- **It needs its own path.** `run` and `report` exit `2` before doing anything
+  if two of the files they write are the same one.
 
 ```bash
 momus run --report-images thumbnails --failures-report momus-failures.html
@@ -255,7 +258,7 @@ contract ([stability.md](stability.md)).
 | --- | --- |
 | `0` | All pages captured and passed the diff gate. **Unstable** targets (`stabilize.verify`) don't count against it. |
 | `1` | At least one page failed the gate, errored, or is **added**/**removed** (unless allowed). A report is still written. An error is never a silent pass. |
-| `2` | Operational error that prevented the run: an unknown flag or argument, a bad config (including an unknown key or an unknown `MOMUS_RENDERING`), a missing browser, a baseline conflict (see `momus run` above), a DB written by a newer momus, every prod capture failing, a failed `setup` login, or another unrecoverable failure. |
+| `2` | Operational error that prevented the run: an unknown flag or argument, a bad config (including an unknown key or an unknown `MOMUS_RENDERING`), a missing browser, a baseline conflict (see `momus run` above), a DB written by a newer momus, two outputs at the same path, every prod capture failing, a failed `setup` login, or another unrecoverable failure. |
 
 ## Output
 

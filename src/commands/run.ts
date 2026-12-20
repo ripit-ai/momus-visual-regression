@@ -10,7 +10,7 @@ import { openDb, readComparisons, readBaselineImages, readRun } from "../store/d
 import { runFlow, type RunFlowResult } from "../pipeline/run-flow";
 import { captureSeams } from "./capture-seams";
 import { exitCodeFor } from "../pipeline/verdict";
-import { writeFailuresReport, writeReport, writeResults, writtenFiles } from "../report/report";
+import { commandOutputs, outputClash, writeFailuresReport, writeReport, writeResults, writtenFiles } from "../report/report";
 import { hasUnloadedImages, unloadedBaselineWarning } from "../report/summary";
 import type { ResolvedConfig } from "../config/schema";
 import type { ComparisonRecord } from "../types";
@@ -27,6 +27,12 @@ export async function runCommand(parsed: ParsedCli): Promise<number> {
     rendering = renderingMode();
   } catch (err) {
     console.error(`Config error: ${err instanceof Error ? err.message : err}`);
+    return 2;
+  }
+  // Before capturing: a clash found afterwards would have cost the whole run.
+  const clash = outputClash(commandOutputs(parsed, config));
+  if (clash) {
+    console.error(`Output error: ${clash}`);
     return 2;
   }
 

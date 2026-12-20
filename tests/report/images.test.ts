@@ -3,7 +3,7 @@ import { test, expect } from "bun:test";
 import { mkdtempSync, rmSync, readdirSync, writeFileSync, readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { PNG } from "pngjs";
-import { embedImages, failuresImages, imagesDir, prepareImages } from "../../src/report/images";
+import { embedImages, FAILURES_LIMITS, failuresImages, imagesDir, prepareImages } from "../../src/report/images";
 import type { ComparisonRecord } from "../../src/types";
 
 function png(w: number, h: number): Uint8Array {
@@ -148,12 +148,28 @@ test("failuresImages: full size for the first rows that fit the budget, previews
   const rows = [failed({ devImage: big, path: "/worst" }), failed({ devImage: big, path: "/next" }), failed({ path: "/small" })];
   const first = await failuresImages(rows.slice(0, 1));
   const one = (["dev", "prod", "diff"] as const).reduce((n, side) => n + first(rows[0]!, side)!.src.length, 0);
-  const src = await failuresImages(rows, one);
+  const src = await failuresImages(rows, { fullSize: one, total: one * 10 });
   expect(src(rows[0]!, "dev")!.preview).toBeUndefined();
   expect(src(rows[1]!, "dev")!.preview).toBe(true);
   // Smaller, but after the cut: worst first means the first N, not whatever fits.
   expect(src(rows[2]!, "dev")!.preview).toBe(true);
   expect(src(rows[1]!, "dev")!.full).toBeUndefined();
+});
+
+test("failuresImages counts previews too: past the total, rows have no images", async () => {
+  const rows = Array.from({ length: 6 }, (_, i) => failed({ path: `/${i}`, devImage: png(1280, 400) }));
+  const size = (src: Awaited<ReturnType<typeof failuresImages>>, r: ComparisonRecord) =>
+    (["dev", "prod", "diff"] as const).reduce((n, side) => n + src(r, side)!.src.length, 0);
+  const one = size(await failuresImages(rows.slice(0, 1), { fullSize: 0, total: Infinity }), rows[0]!);
+  const total = one * 3 + 1; // room for three rows of previews
+  const src = await failuresImages(rows, { fullSize: 0, total });
+  expect(rows.map((r) => (src(r, "dev")!.omitted ? "none" : src(r, "dev")!.preview ? "preview" : "full")))
+    .toEqual(["preview", "preview", "preview", "none", "none", "none"]);
+  expect(rows.reduce((n, r) => n + size(src, r), 0)).toBeLessThanOrEqual(total);
+});
+
+test("the failures report keeps room for previews within its total", () => {
+  expect(FAILURES_LIMITS).toEqual({ fullSize: 75_000_000, total: 100_000_000 });
 });
 
 test("failuresImages skips sides a row doesn't have", async () => {

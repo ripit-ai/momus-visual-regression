@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import type { ParsedCli } from "../cli";
 import { loadConfigFile, resolveConfig } from "../config/load";
 import { openDb, latestRunId, listRunIds, readRun, readComparisons } from "../store/db";
-import { writeFailuresReport, writeReport, writeResults, writtenFiles } from "../report/report";
+import { commandOutputs, outputClash, writeFailuresReport, writeReport, writeResults, writtenFiles } from "../report/report";
 import type { ResolvedConfig } from "../config/schema";
 
 /** Re-render a stored run. Opens output.db (migrating an old one) but never creates it or touches a browser. */
@@ -14,6 +14,11 @@ export async function reportCommand(parsed: ParsedCli): Promise<number> {
     config = resolveConfig(await loadConfigFile(configPath), parsed.overrides);
   } catch (err) {
     console.error(`Config error: ${err instanceof Error ? err.message : err}`);
+    return 2;
+  }
+  const clash = outputClash(commandOutputs(parsed, config));
+  if (clash) {
+    console.error(`Output error: ${clash}`);
     return 2;
   }
   // openDb would create an empty DB; a typo'd path should fail, not do that.

@@ -94,6 +94,15 @@ test("writeFailuresReport writes one file: what didn't pass, every image inline"
   }
 });
 
+test("outputClash names two outputs that are the same file, however the path is written", async () => {
+  const { outputClash } = await import("../../src/report/report");
+  expect(outputClash({ report: "r.html", "--json": "r.json", "--summary": undefined })).toBeNull();
+  expect(outputClash({ report: "r.html", "--failures-report": "./x/../r.html" }))
+    .toBe("report and --failures-report are the same file, ./x/../r.html. Give each its own.");
+  // Nothing is lost by writing both here.
+  expect(outputClash({ "--json": "/dev/null", "--summary": "/dev/null" })).toBeNull();
+});
+
 test("writtenFiles lists what a command wrote", async () => {
   const { writtenFiles } = await import("../../src/report/report");
   expect(writtenFiles(["r.html", undefined, undefined])).toBe("r.html");
