@@ -32,7 +32,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: docker run --rm -v "$PWD:/work" bjhale/momus:0.9.4 snapshot
+      - run: docker run --rm -v "$PWD:/work" bjhale/momus:1.3.0 snapshot
       # A new key every night; pull requests restore the newest by prefix.
       - uses: actions/cache/save@v4
         with:
@@ -57,7 +57,7 @@ jobs:
           restore-keys: momus-baseline-
       # …deploy the preview, or wait for it…
       - run: >
-          docker run --rm -v "$PWD:/work" bjhale/momus:0.9.4 run
+          docker run --rm -v "$PWD:/work" bjhale/momus:1.3.0 run
           --dev "https://pr-${{ github.event.number }}.preview.example.com"
           --report-images thumbnails --summary momus-summary.md
           --commit "${{ github.sha }}" --branch "${{ github.head_ref }}" --pr "${{ github.event.number }}"
@@ -107,7 +107,7 @@ Use the image as the job image, with its entrypoint cleared so the job's
 ```yaml
 momus:
   image:
-    name: bjhale/momus:0.9.4
+    name: bjhale/momus:1.3.0
     entrypoint: [""]
   cache:
     key: momus-baseline
