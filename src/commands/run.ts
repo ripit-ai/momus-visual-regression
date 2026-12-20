@@ -10,7 +10,7 @@ import { openDb, readComparisons, readBaselineImages, readRun } from "../store/d
 import { runFlow, type RunFlowResult } from "../pipeline/run-flow";
 import { captureSeams } from "./capture-seams";
 import { exitCodeFor } from "../pipeline/verdict";
-import { writeReport, writeResults } from "../report/report";
+import { writeReport, writeResults, writtenFiles } from "../report/report";
 import { hasUnloadedImages, unloadedBaselineWarning } from "../report/summary";
 import type { ResolvedConfig } from "../config/schema";
 import type { ComparisonRecord } from "../types";
@@ -102,7 +102,8 @@ async function runWithDb(parsed: ParsedCli, config: ResolvedConfig, db: Database
   const rows = readComparisons(db, result.runId);
   // config.diff carries allowAdded/allowRemoved; one gate for report and exit code.
   const images = await writeReport(db, result.runId, config.output.report, rows, config.output.reportImages);
-  if (parsed.jsonPath) await writeResults(readRun(db, result.runId)!, rows, parsed.jsonPath, config.output.report, images);
+  const files = { json: parsed.jsonPath, summary: parsed.summaryPath };
+  await writeResults(readRun(db, result.runId)!, rows, files, config.output.report, images);
   const code = exitCodeFor(rows, config.diff);
   // Make freezing explicit: say whether prod was captured now or reused.
   if (result.materialized) {
@@ -118,8 +119,7 @@ async function runWithDb(parsed: ParsedCli, config: ResolvedConfig, db: Database
   } else {
     console.log(`Reused prod baseline from ${result.createdAt}. Refresh with \`momus snapshot\`.`);
   }
-  console.log(resultLine(parsed.jsonPath ? `${config.output.report} and ${parsed.jsonPath}` : config.output.report,
-    result.runId, rows, code));
+  console.log(resultLine(writtenFiles(config.output.report, files), result.runId, rows, code));
   return code;
 }
 
