@@ -290,3 +290,10 @@ test("retries is an integer from 0 to 10", () => {
 test("output.reportImages defaults to embed", () => {
   expect(ConfigSchema.parse({ dev: "https://d.com", prod: "https://p.com" }).output.reportImages).toBe("embed");
 });
+
+test("stabilize.maxScrollGrowth defaults to 10000 and takes 0 for no limit, but nothing negative", () => {
+  const parse = (stabilize: object) => ConfigSchema.parse({ dev: "https://d.com", prod: "https://p.com", stabilize });
+  expect(parse({}).stabilize.maxScrollGrowth).toBe(10000);
+  expect(parse({ maxScrollGrowth: 0 }).stabilize.maxScrollGrowth).toBe(0);
+  expect(() => parse({ maxScrollGrowth: -1 })).toThrow();
+});

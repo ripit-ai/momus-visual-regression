@@ -27,9 +27,16 @@ the same images went missing on the same pages; without one, they never did.
 10 s is left** (`settleBudget`). The scroll always gets a share, and the total
 is still bounded by `timeoutMs`.
 
-**The network-idle wait after the scroll gets half of what remains.** On a page
-that never goes idle it too spends all it is given, and the font and image
-waits come after it.
+**The network-idle wait after the scroll leaves 1 s for fonts and images** (or
+half, when less than 2 s is left). On a page that never goes idle it too spends
+all it is given, and those waits come after it. What they don't use goes back
+to waiting for network idle, so content that arrives within `timeoutMs` is
+still captured.
+
+**If the first wait was cut short and the page has grown since the scroll, it is
+scrolled once more.** The first scroll may have come before the page's own
+content. A page that settled isn't scrolled again, since that could change a
+capture that was already complete.
 
 Considered and not done:
 
@@ -58,6 +65,11 @@ protect the few with holes in them.
   is unaffected.
 - A page that takes longer than `timeoutMs` less 5 s to settle is scrolled
   before it has. Content that arrives later is captured, but a lazy image in it
-  may not be requested. A larger `timeoutMs` fixes that.
+  may not be requested if too little time is left for the second scroll. A
+  larger `timeoutMs` fixes that.
+- An infinite-scroll page that never goes idle used to be captured at its
+  initial height, and is now scrolled like any other. It grows by up to
+  `stabilize.maxScrollGrowth` ([ADR-0055](0055-bounded-scroll.md)), so its
+  baseline needs re-capturing.
 - A page that never goes idle still takes close to `timeoutMs` per capture.
 - If navigation alone uses up the budget, there is still no scroll.

@@ -215,6 +215,7 @@ pixels, so all of them are gated.
 | `stabilize.clock` | unset | Pin `Date` to this ISO instant. |
 | `stabilize.reducedMotion` | `"reduce"` | Emulate `prefers-reduced-motion`. |
 | `stabilize.colorScheme` | `"light"` | Emulate `prefers-color-scheme`: `"light"`, `"dark"` or `"no-preference"`. |
+| `stabilize.maxScrollGrowth` | `10000` | How many px taller an infinite-scroll page may get while it is scrolled. `0` = no limit. |
 | `stabilize.verify` | `false` | Capture each baseline image twice and mark targets whose changes are only where prod itself moved as unstable. Not gated. |
 
 **`mask`** is for inherently dynamic regions (carousels, ads, timestamps): they
@@ -232,6 +233,15 @@ scheme, port, path or other wildcard. Entries are lower-cased, and their order
 doesn't matter to the gate. Blocking the site's own host fails every capture.
 While any host is blocked, service workers are too: request interception can't
 see a worker's own fetches ([ADR-0044](adr/0044-block-hosts.md)).
+
+**`maxScrollGrowth`** keeps an endless feed from growing until the capture runs
+out of time or memory. Each page is scrolled once to load its lazy content, and
+the scroll stops when the page is this much taller than when it began; the last
+batch can take it a little further. A long page that doesn't grow is still
+scrolled to the bottom. Raise it if a page that adds a lot of content as it
+scrolls is missing images near the end. A baseline from before this setting
+matches the default and `0`
+([ADR-0055](adr/0055-bounded-scroll.md)).
 
 **Repeatable captures.** `waitForImages` skips images hidden with
 `display:none` and is bounded by `timeoutMs`. `clock` makes "posted 3 minutes

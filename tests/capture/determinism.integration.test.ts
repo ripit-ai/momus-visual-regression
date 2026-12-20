@@ -41,9 +41,17 @@ const pages: Record<string, string> = {
   // Content that arrives late, with a lazy image in it, on a page that does settle.
   "/lazy-late": `<body style="margin:0"><div id="c"></div><script>fetch("/late").then(() => {
     document.getElementById("c").innerHTML = '<div style="height:6000px"></div><img loading="lazy" src="/slow.png" style="display:block">' })</script></body>`,
+  // Content that arrives after the first wait has given up and the page has been
+  // scrolled, but within timeoutMs.
+  "/content-late": `<body style="margin:0"><div id="c"></div><script>fetch("/later").then(() => {
+    document.getElementById("c").innerHTML = '<div style="height:3000px"></div>' })</script></body>`,
+  // The same, with a lazy image below it, and never idle.
+  "/lazy-late-busy": `<body style="margin:0"><div id="c"></div><script>fetch("/never"); fetch("/later").then(() => {
+    document.getElementById("c").innerHTML = '<div style="height:4000px"></div><img loading="lazy" src="/slow.png" style="display:block">' })</script></body>`,
   "/lazy-never": `<body style="margin:0"><div style="height:6000px"></div><img loading="lazy" src="/never.png" style="display:block"></body>`,
 };
 
+let slowRequests = 0;
 let server: ReturnType<typeof Bun.serve>;
 // One browser per file: launching is the slow part.
 let browser: Awaited<ReturnType<typeof launchBrowser>>;
@@ -53,11 +61,16 @@ beforeAll(async () => {
     async fetch(req) {
       const path = new URL(req.url).pathname;
       if (path === "/slow.png") {
+        slowRequests++;
         await Bun.sleep(800);
         return new Response(new Uint8Array(TALL), { headers: { "content-type": "image/png" } });
       }
       if (path === "/late") {
         await Bun.sleep(1500);
+        return new Response("ok");
+      }
+      if (path === "/later") {
+        await Bun.sleep(3200);
         return new Response("ok");
       }
       if (path === "/never.png" || path === "/never") return new Promise<Response>(() => {}); // stop(true) ends it
@@ -129,6 +142,44 @@ for (const [waitUntil, path] of [["networkidle", "/lazy-busy"], ["load", "/lazy-
 
 maybe("a page that settles late is scrolled after it settles", async () => {
   const res = await capture(browser, url("/lazy-late"), 375, { ...STAB, waitUntil: "networkidle", timeoutMs: 6000 });
+  expect(res.ok).toBe(true);
+  expect(decode(res.png!).height).toBeGreaterThanOrEqual(6300);
+});
+
+// The post-scroll wait must not give up while timeoutMs has time left.
+maybe("content that arrives late in timeoutMs is captured, whatever waitUntil is", async () => {
+  // At 3.2 s of 4: past the first wait, and past half of what the scroll leaves.
+  const heights = await Promise.all((["domcontentloaded", "load", "networkidle"] as const).map(async (waitUntil) => {
+    const res = await capture(browser, url("/content-late"), 375, { ...STAB, waitUntil, timeoutMs: 4000 });
+    return res.ok ? decode(res.png!).height : 0;
+  }));
+  expect(heights).toEqual([3000, 3000, 3000]);
+});
+
+maybe("a page scrolled before its content arrived is scrolled again", async () => {
+  // The first wait ends at 2.5 s, halfway; the content arrives at 3.2 s, next
+  // to a request that never ends.
+  const asked = slowRequests;
+  const res = await capture(browser, url("/lazy-late-busy"), 375, { ...STAB, waitUntil: "networkidle", timeoutMs: 5000 });
+  expect(res.ok).toBe(true);
+  expect(slowRequests).toBeGreaterThan(asked);
+});
+
+maybe("maxScrollGrowth stops an infinite-scroll page, and 0 doesn't", async () => {
+  const height = async (maxScrollGrowth: number) => {
+    const res = await capture(browser, url("/infinite"), 375, { ...STAB, timeoutMs: 3000, maxScrollGrowth });
+    expect(res.ok).toBe(true);
+    return decode(res.png!).height;
+  };
+  const [limited, unlimited] = await Promise.all([height(6000), height(0)]);
+  // 2,000 px to start, 6,000 of growth, and at most a batch or two over.
+  expect(limited).toBeGreaterThanOrEqual(8000);
+  expect(limited).toBeLessThanOrEqual(12000);
+  expect(unlimited).toBeGreaterThan(limited);
+});
+
+maybe("maxScrollGrowth doesn't stop the scroll of a long page that isn't growing", async () => {
+  const res = await capture(browser, url("/lazy"), 375, { ...STAB, waitUntil: "networkidle", maxScrollGrowth: 1000 });
   expect(res.ok).toBe(true);
   expect(decode(res.png!).height).toBeGreaterThanOrEqual(6300);
 });

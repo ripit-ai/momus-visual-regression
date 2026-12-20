@@ -121,6 +121,9 @@ const hostList = (field: string) =>
       "with no scheme, port or path",
   })).default([]);
 
+/** Also what the baseline gate reads a baseline from before the setting as. */
+export const DEFAULT_MAX_SCROLL_GROWTH = 10_000;
+
 // Sections use .prefault({}), not .default({}): Zod 4 returns a default as-is,
 // so a missing section would come back as {} without its fields' defaults.
 export const ConfigSchema = z.object({
@@ -167,6 +170,9 @@ export const ConfigSchema = z.object({
     }).optional(),
     reducedMotion: z.enum(["reduce", "no-preference"]).default("reduce"),
     colorScheme: z.enum(["light", "dark", "no-preference"]).default("light"),
+    // How many px taller an infinite-scroll page may get while it is scrolled;
+    // 0 = no limit (ADR-0055).
+    maxScrollGrowth: z.number().int().nonnegative().default(DEFAULT_MAX_SCROLL_GROWTH),
     // Opt-in: it doubles the cost of every baseline capture (RFC-0006).
     verify: z.boolean().default(false),
   }).strict().prefault({}),
